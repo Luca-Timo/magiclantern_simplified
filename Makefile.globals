@@ -13,6 +13,10 @@ ifndef TOP_DIR
     endif
 endif
 
+# builder string embedded in builds (Help/Debug menu, config, modules);
+# override with e.g. ML_BUILD_USER=name in the environment
+ML_BUILD_USER ?= $(shell whoami)@$(shell hostname)
+
 # conditionally set ARM binpath, to allow overriding in env / CLI
 ARM_BINPATH ?= /usr/bin
 
