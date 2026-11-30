@@ -168,7 +168,7 @@ THUMB_FN(0xe07e2410, DeleteMemorySuite)                     // 2.1.0: "DeleteMem
 /** Uncategorized **/
 // From function that references "SD_DeviceCreate:"; looks like now it is a part of dynamic struct
 DATA_PTR(       0x0, sd_device)                             // 2.1.0: as 1.5.2 (only matters for keep-after-format)
-THUMB_FN(0xe07d12ea, _LoadCalendarFromRTC)                  // 2.1.0: first call in GUI_SetStartMovieRecDate, fills tm struct
+THUMB_FN(0xe0b0a88c, _LoadCalendarFromRTC)                  // 2.1.0: (tm, a, b, timeout), builds a 0x28-byte struct tm request and reads the RTC; called (buf,0,0,0x10) in GUI_SetStartMovieRecDate. Not 0xe07d12ea (GUI_GetMovieRecDate, copies 0x54 bytes)
 THUMB_FN(0xe0b2d6b4, ErrForCamera_handler)                  // 2.1.0: dialog handler; "DlgErrForCamera.c TERMINATE_WINSYS"
 
 /** Properties **/
