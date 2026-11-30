@@ -5625,6 +5625,7 @@ static void start_redraw_flood()
  * per second to ML/LOGS/R5DIAG.TXT, and make Canon dump its own debug log
  * (call "dumpf") during the hang, so both end up on the card. */
 static int r5_diag_running = 0;
+extern volatile int r5_gmt_where, r5_gmt_count, r5_gmt_type, r5_gmt_param;
 static void r5_menu_diag_task(void *unused)
 {
     char line[200];
@@ -5634,9 +5635,9 @@ static void r5_menu_diag_task(void *unused)
          * which field takes GUIMODE_ML_MENU (0xC048) after SetGUIRequestMode */
         volatile uint32_t *g = (volatile uint32_t *)0x8f18;
         int n = snprintf(line, sizeof(line),
-            "t=%02d guimode=0x%x gst=%d lv=%d shown=%d stop=%d | %x %x %x %x %x %x %x %x\n",
-            t, (int)CURRENT_GUI_MODE, gui_state, lv, menu_shown, redraw_flood_stop,
-            g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]);
+            "t=%02d gm=0x%x req=%x pend=%x gst=%d lv=%d shown=%d | gmt where=%d n=%d last=%d/%x\n",
+            t, (int)CURRENT_GUI_MODE, g[6], g[7], gui_state, lv, menu_shown,
+            r5_gmt_where, r5_gmt_count, r5_gmt_type, r5_gmt_param);
         FILE *f = FIO_CreateFileOrAppend("ML/LOGS/R5DIAG.TXT");
         if (f) { FIO_WriteFile(f, line, n); FIO_CloseFile(f); }
         DryosDebugMsg(0, 3, "[R5DIAG] %s", line);

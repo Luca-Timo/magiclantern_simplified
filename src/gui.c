@@ -104,6 +104,16 @@ struct gui_main_struct {
 
 extern struct gui_main_struct gui_main_struct;
 
+#ifdef CONFIG_R5_MENU_DIAG
+/* R5 bring-up diagnostics: where is the GUI task right now?
+ * 0 = waiting in msg_queue_receive, 1 = in handle_buttons, 2 = in handle_other_events,
+ * 10+N = inside Canon handler funcs[N]. */
+volatile int r5_gmt_where = -1, r5_gmt_count = 0, r5_gmt_type = -1, r5_gmt_param = -1;
+#define R5_GMT(x) r5_gmt_where = (x)
+#else
+#define R5_GMT(x)
+#endif
+
 void ml_gui_main_task()
 {
     struct event * event = NULL;
@@ -119,6 +129,7 @@ void ml_gui_main_task()
         msg_queue_receive(gui_main_struct.msg_queue_550d, &event, 0);
         gui_main_struct.counter_550d--;
         #elif defined(CONFIG_R) || defined(CONFIG_RP) || defined(CONFIG_850D) || defined (CONFIG_R5) || defined(CONFIG_SX70) || defined(CONFIG_M6II)
+        R5_GMT(0);
         msg_queue_receive(gui_main_struct.msg_queue_eosr, &event, 0);
         gui_main_struct.counter_550d--;
         #elif defined(CONFIG_M50) || defined(CONFIG_SX740)
@@ -134,18 +145,23 @@ void ml_gui_main_task()
         }
 
         index = event->type;
+#ifdef CONFIG_R5_MENU_DIAG
+        r5_gmt_count++; r5_gmt_type = event->type; r5_gmt_param = event->param;
+#endif
 
         if (!magic_is_off())
         {
 
             if (event->type == 0)
             {
+                R5_GMT(1);
                 if (handle_buttons(event) == 0) { // ML button/event handler
                     continue;
                 }
             }
             else
             {
+                R5_GMT(2);
                 if (handle_other_events(event) == 0) {
                     continue;
                 }
@@ -165,6 +181,7 @@ void ml_gui_main_task()
         }
 
         void(*f)(struct event *) = funcs[index];
+        R5_GMT(10 + index);
         if (f != NULL)
             f(event);
     }
