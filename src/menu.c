@@ -4924,6 +4924,11 @@ static int menu_ensure_canon_dialog()
     if (lv && should_run_polling_action(MENU_TIMEOUT_FIX_INTERVAL, &last_refresh))
     {
         SetGUIRequestMode(GUIMODE_ML_MENU);
+        #ifdef MENU_TIMEOUT_FIX_FLOOD
+        /* the refresh makes Canon redraw its dialog in the shared GUI layer;
+         * paint the ML menu over it right away to hide the flicker */
+        start_redraw_flood();
+        #endif
     }
 #endif
 
