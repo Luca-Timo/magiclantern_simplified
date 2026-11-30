@@ -2,6 +2,16 @@
  * Common GUI event handling code
  */
 #include <dryos.h>
+
+#ifdef CONFIG_R5_MENU_DIAG
+/* R5 bring-up diagnostics: source line of the handler currently running in
+ * the button-handler chain (see R5DIAG.TXT "sub="). */
+volatile int r5_gmt_sub = 0;
+#define R5SUB() (r5_gmt_sub = __LINE__)
+#else
+#define R5SUB() (0)
+#endif
+
 #include <propvalues.h>
 #include <bmp.h>
 #include <property.h>
@@ -14,6 +24,7 @@
 
 #if defined(FEATURE_AF_PATTERNS)
 #include <af_patterns.h>
+
 #endif
 
 #if defined(CONFIG_LVAPP_HACK_RELOC) || defined(CONFIG_LVAPP_HACK_DEBUGMSG)
@@ -163,7 +174,7 @@ int handle_common_events_startup(struct event * event)
     extern int ml_gui_initialized;
     ml_gui_initialized = 1;
     
-    if (handle_tricky_canon_calls(event) == 0) return 0;
+    if ((R5SUB(), handle_tricky_canon_calls(event)) == 0) return 0;
 
     extern int ml_started;
     if (!ml_started)    {
@@ -173,7 +184,7 @@ int handle_common_events_startup(struct event * event)
         if (event->param == BGMT_PRESS_SET) { _disable_ml_startup(); return 0;} // don't load ML
 #endif
         
-        if (handle_select_config_file_by_key_at_startup(event) == 0) return 0;
+        if ((R5SUB(), handle_select_config_file_by_key_at_startup(event)) == 0) return 0;
 
         #ifdef CONFIG_60D
         if (event->param == BGMT_MENU) return 0; // otherwise would interfere with swap menu-erase
@@ -473,7 +484,7 @@ int handle_common_events_by_feature(struct event * event)
     { 
         int ans = (ml_shutdown_requested || pre_shutdown_requested || sensor_cleaning);
         idle_wakeup_reset_counters(event->param);
-        if (handle_disp_preset_key(event) == 0) return 0;
+        if ((R5SUB(), handle_disp_preset_key(event)) == 0) return 0;
         return ans;  // if LiveView was resumed, don't do anything else (just wakeup)
     }
 #endif
@@ -493,133 +504,133 @@ int handle_common_events_by_feature(struct event * event)
     if (handle_Q_button_equiv(event) == 0) return 0;
 
     #ifdef CONFIG_MENU_WITH_AV
-    if (handle_av_short_for_menu(event) == 0) return 0;
+    if ((R5SUB(), handle_av_short_for_menu(event)) == 0) return 0;
     #endif
 
     /* before module_keys, to be able to process long-press SET/Q events and forward them to modules/scripts */
-    if (handle_longpress_events(event) == 0) return 0;
+    if ((R5SUB(), handle_longpress_events(event)) == 0) return 0;
 
     #ifdef FEATURE_MAGIC_ZOOM
     /* must be before handle_module_keys to allow zoom while recording raw,
      * but also let the raw recording modules block the zoom keys to avoid crashing */
-    if (handle_zoom_overlay(event) == 0) return 0;
+    if ((R5SUB(), handle_zoom_overlay(event)) == 0) return 0;
     #endif
 
-    if (handle_module_keys(event) == 0) return 0;
-    if (handle_flexinfo_keys(event) == 0) return 0;
+    if ((R5SUB(), handle_module_keys(event)) == 0) return 0;
+    if ((R5SUB(), handle_flexinfo_keys(event)) == 0) return 0;
 
     #ifdef FEATURE_DIGITAL_ZOOM_SHORTCUT
-    if (handle_digital_zoom_shortcut(event) == 0) return 0;
+    if ((R5SUB(), handle_digital_zoom_shortcut(event)) == 0) return 0;
     #endif
 
     #ifdef FEATURE_UPSIDE_DOWN
-    if (handle_upside_down(event) == 0) return 0;
+    if ((R5SUB(), handle_upside_down(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_SWAP_MENU_ERASE
-    if (handle_swap_menu_erase(event) == 0) return 0;
+    if ((R5SUB(), handle_swap_menu_erase(event)) == 0) return 0;
     #endif
 
     #ifdef FEATURE_SWAP_INFO_PLAY
-    if (handle_swap_info_play(event) == 0) return 0;
+    if ((R5SUB(), handle_swap_info_play(event)) == 0) return 0;
     #endif
 
-    if (handle_ml_menu_erase(event) == 0) return 0;
-    if (handle_ml_menu_keys(event) == 0) return 0;
+    if ((R5SUB(), handle_ml_menu_erase(event)) == 0) return 0;
+    if ((R5SUB(), handle_ml_menu_keys(event)) == 0) return 0;
     
     #ifdef CONFIG_DIGIC_POKE
-    if (handle_digic_poke(event) == 0) return 0;
+    if ((R5SUB(), handle_digic_poke(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_MLU_HANDHELD
-    if (handle_mlu_handheld(event) == 0) return 0;
+    if ((R5SUB(), handle_mlu_handheld(event)) == 0) return 0;
     #endif
     
     if (RECORDING && event->param == BGMT_MENU) redraw(); // MENU while RECORDING => force a redraw
     
-    if (handle_buttons_being_held(event) == 0) return 0;
-    //~ if (handle_morse_keys(event) == 0) return 0;
+    if ((R5SUB(), handle_buttons_being_held(event)) == 0) return 0;
+    //~ if ((R5SUB(), handle_morse_keys(event)) == 0) return 0;
 
     #ifdef FEATURE_ZOOM_TRICK_5D3 // not reliable
-    if (handle_zoom_trick_event(event) == 0) return 0;
+    if ((R5SUB(), handle_zoom_trick_event(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_INTERVALOMETER
-    if (handle_intervalometer(event) == 0) return 0;
+    if ((R5SUB(), handle_intervalometer(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_GHOST_IMAGE
-    if (handle_transparent_overlay(event) == 0) return 0; // on 500D, these two share the same key
+    if ((R5SUB(), handle_transparent_overlay(event)) == 0) return 0; // on 500D, these two share the same key
     #endif
     
     #if defined(FEATURE_OVERLAYS_IN_PLAYBACK_MODE)
-    if (handle_overlays_playback(event) == 0) return 0;
+    if ((R5SUB(), handle_overlays_playback(event)) == 0) return 0;
     #endif
 
     #if defined(FEATURE_SET_MAINDIAL) || defined(FEATURE_QUICK_ERASE)
-    if (handle_set_wheel_play(event) == 0) return 0;
+    if ((R5SUB(), handle_set_wheel_play(event)) == 0) return 0;
     #endif
 
     #ifdef FEATURE_ARROW_SHORTCUTS
-    if (handle_arrow_keys(event) == 0) return 0;
+    if ((R5SUB(), handle_arrow_keys(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_TRAP_FOCUS
-    if (handle_trap_focus(event) == 0) return 0;
+    if ((R5SUB(), handle_trap_focus(event)) == 0) return 0;
     #endif
 
     #ifdef FEATURE_FOLLOW_FOCUS
-    if (handle_follow_focus(event) == 0) return 0;
-    if (handle_follow_focus_save_restore(event) == 0) return 0;
+    if ((R5SUB(), handle_follow_focus(event)) == 0) return 0;
+    if ((R5SUB(), handle_follow_focus_save_restore(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_LV_ZOOM_SETTINGS
-    if (handle_zoom_x5_x10(event) == 0) return 0;
+    if ((R5SUB(), handle_zoom_x5_x10(event)) == 0) return 0;
     #endif
     
     #if !defined(CONFIG_50D) && !defined(CONFIG_5D2) && !defined(CONFIG_5D3) && !defined(CONFIG_6D)
-    if (handle_quick_access_menu_items(event) == 0) return 0;
+    if ((R5SUB(), handle_quick_access_menu_items(event)) == 0) return 0;
     #endif
     
 #ifdef CONFIG_RESTORE_AFTER_FORMAT
-    if (handle_keep_ml_after_format_toggle(event) == 0) return 0;
+    if ((R5SUB(), handle_keep_ml_after_format_toggle(event)) == 0) return 0;
 #endif
         
     #ifdef FEATURE_FPS_OVERRIDE
-    if (handle_fps_events(event) == 0) return 0;
+    if ((R5SUB(), handle_fps_events(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_EXPO_PRESET
-    if (handle_expo_preset(event) == 0) return 0;
+    if ((R5SUB(), handle_expo_preset(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_LV_DISPLAY_PRESETS
-    if (handle_disp_preset_key(event) == 0) return 0;
+    if ((R5SUB(), handle_disp_preset_key(event)) == 0) return 0;
     #endif
     
     #if defined(FEATURE_QUICK_ZOOM) || defined(FEATURE_REMEMBER_LAST_ZOOM_POS_5D3)
-    if (handle_fast_zoom_in_play_mode(event) == 0) return 0;
+    if ((R5SUB(), handle_fast_zoom_in_play_mode(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_LV_FOCUS_BOX_FAST
-    if (handle_fast_zoom_box(event) == 0) return 0;
+    if ((R5SUB(), handle_fast_zoom_box(event)) == 0) return 0;
     #endif
     
     #ifdef FEATURE_AF_PATTERNS
-    if (handle_af_patterns(event) == 0) return 0;
+    if ((R5SUB(), handle_af_patterns(event)) == 0) return 0;
     #endif
 
     #ifdef FEATURE_VOICE_TAGS
-    if (handle_voice_tags(event) == 0) return 0;
+    if ((R5SUB(), handle_voice_tags(event)) == 0) return 0;
     #endif
 
     #if defined(FEATURE_LV_BUTTON_PROTECT) || defined(FEATURE_LV_BUTTON_RATE)
-    if (handle_lv_play(event) == 0) return 0;
+    if ((R5SUB(), handle_lv_play(event)) == 0) return 0;
     #endif
     
     /* if nothing else uses the arrow keys, use them for moving the focus box */
     /* (some cameras may block it in certain modes) */
-    if (handle_lv_afframe_workaround(event) == 0) return 0;
+    if ((R5SUB(), handle_lv_afframe_workaround(event)) == 0) return 0;
 
     return 1;
 }
