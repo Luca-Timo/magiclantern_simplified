@@ -18,3 +18,6 @@
 
 #define CONFIG_TASK_STRUCT_V2_SMP
 #define CONFIG_TASK_ATTR_STRUCT_V5
+
+/* TEMPORARY bring-up diagnostics, see src/menu.c (branch r5-210-diag only) */
+#define CONFIG_R5_MENU_DIAG

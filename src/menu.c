@@ -5619,6 +5619,38 @@ static void start_redraw_flood()
     task_create("menu_redraw_flood", 0x1c, 0, menu_redraw_flood, 0);
 }
 
+#ifdef CONFIG_R5_MENU_DIAG
+/* R5 2.1.0 bring-up diagnostics (temporary): the ML menu bar draws, then the
+ * camera hangs and reboots after 30-60 s. Log ML's view of the GUI state once
+ * per second to ML/LOGS/R5DIAG.TXT, and make Canon dump its own debug log
+ * (call "dumpf") during the hang, so both end up on the card. */
+static int r5_diag_running = 0;
+static void r5_menu_diag_task(void *unused)
+{
+    char line[160];
+    for (int t = 0; t < 40; t++)
+    {
+        int n = snprintf(line, sizeof(line),
+            "t=%02d guimode=0x%x gui_state=%d disp_on=%d lv=%d menu_shown=%d ovl=%d redraw_stop=%d\n",
+            t, (int)CURRENT_GUI_MODE, gui_state, (int)DISPLAY_IS_ON, lv, menu_shown,
+            (int)LV_OVERLAYS_MODE, redraw_flood_stop);
+        FILE *f = FIO_CreateFileOrAppend("ML/LOGS/R5DIAG.TXT");
+        if (f) { FIO_WriteFile(f, line, n); FIO_CloseFile(f); }
+        DryosDebugMsg(0, 3, "[R5DIAG] %s", line);
+        if (t == 6 || t == 20) call("dumpf");
+        msleep(1000);
+    }
+    r5_diag_running = 0;
+}
+static void r5_menu_diag_start(void)
+{
+    if (r5_diag_running) return;
+    r5_diag_running = 1;
+    FIO_CreateDirectory("ML/LOGS");
+    task_create("r5_menu_diag", 0x1a, 0x2000, r5_menu_diag_task, 0);
+}
+#endif
+
 static void piggyback_canon_menu()
 {
 #ifdef GUIMODE_ML_MENU
@@ -5627,8 +5659,11 @@ static void piggyback_canon_menu()
     if (sensor_cleaning) return;
     if (gui_state == GUISTATE_MENUDISP) return;
     NotifyBoxHide();
-    if (new_gui_mode != (int)CURRENT_GUI_MODE) 
-    { 
+#ifdef CONFIG_R5_MENU_DIAG
+    r5_menu_diag_start();
+#endif
+    if (new_gui_mode != (int)CURRENT_GUI_MODE)
+    {
         start_redraw_flood();
         if (lv) bmp_off(); // mask out the underlying Canon menu :)
         SetGUIRequestMode(new_gui_mode); msleep(200); 
