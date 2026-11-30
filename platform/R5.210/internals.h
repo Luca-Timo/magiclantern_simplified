@@ -17,6 +17,8 @@
  * shooting-screen mode in 2.1.0), visible as flicker. Canon times out after
  * ~10 s, so refresh just before that instead of every 2 s. */
 #define MENU_TIMEOUT_FIX_INTERVAL 8000
+/* repaint the ML menu right after each refresh to cover Canon's redraw */
+#define MENU_TIMEOUT_FIX_FLOOD
 
 /** Digic 6 and up does not have bitmap font in ROM, try to load it from card **/
 #define CONFIG_NO_BFNT
