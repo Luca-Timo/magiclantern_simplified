@@ -4918,7 +4918,10 @@ static int menu_ensure_canon_dialog()
     // apparently it's the MPU that decides to turn off the underlying Canon dialog
     // so we have to keep poking it to stay awake
     static int last_refresh = 0;
-    if (lv && should_run_polling_action(2000, &last_refresh))
+    #ifndef MENU_TIMEOUT_FIX_INTERVAL
+    #define MENU_TIMEOUT_FIX_INTERVAL 2000
+    #endif
+    if (lv && should_run_polling_action(MENU_TIMEOUT_FIX_INTERVAL, &last_refresh))
     {
         SetGUIRequestMode(GUIMODE_ML_MENU);
     }
