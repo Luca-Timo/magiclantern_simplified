@@ -9,6 +9,11 @@
  * ML menu in LiveView requested Canon's MENU mode and froze the GUI (2.1.0 test). */
 #define CONFIG_LIVEVIEW
 
+/* Canon drops the LV dialog behind the ML menu (GUI mode 0xC048) after ~10 s,
+ * which closes the ML menu. Re-request the mode every 2 s while it is open
+ * (as on EOSM/6D/70D/...). Seen on R5 2.1.0 via R5DIAG: gm 0xc048 -> 0 at ~10 s. */
+#define CONFIG_MENU_TIMEOUT_FIX
+
 /** Digic 6 and up does not have bitmap font in ROM, try to load it from card **/
 #define CONFIG_NO_BFNT
 
