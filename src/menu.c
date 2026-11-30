@@ -5627,17 +5627,19 @@ static void start_redraw_flood()
 static int r5_diag_running = 0;
 static void r5_menu_diag_task(void *unused)
 {
-    char line[160];
+    char line[200];
     for (int t = 0; t < 40; t++)
     {
+        /* raw words of Canon's GUI-mode struct (0x8eb8 + 0x60..0x7c), to see
+         * which field takes GUIMODE_ML_MENU (0xC048) after SetGUIRequestMode */
+        volatile uint32_t *g = (volatile uint32_t *)0x8f18;
         int n = snprintf(line, sizeof(line),
-            "t=%02d guimode=0x%x gui_state=%d disp_on=%d lv=%d menu_shown=%d ovl=%d redraw_stop=%d\n",
-            t, (int)CURRENT_GUI_MODE, gui_state, (int)DISPLAY_IS_ON, lv, menu_shown,
-            (int)LV_OVERLAYS_MODE, redraw_flood_stop);
+            "t=%02d guimode=0x%x gst=%d lv=%d shown=%d stop=%d | %x %x %x %x %x %x %x %x\n",
+            t, (int)CURRENT_GUI_MODE, gui_state, lv, menu_shown, redraw_flood_stop,
+            g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]);
         FILE *f = FIO_CreateFileOrAppend("ML/LOGS/R5DIAG.TXT");
         if (f) { FIO_WriteFile(f, line, n); FIO_CloseFile(f); }
         DryosDebugMsg(0, 3, "[R5DIAG] %s", line);
-        if (t == 6 || t == 20) call("dumpf");
         msleep(1000);
     }
     r5_diag_running = 0;
