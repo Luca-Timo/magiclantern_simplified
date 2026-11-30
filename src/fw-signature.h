@@ -46,6 +46,7 @@
 #define SIG_M6II_111 0x3438de7d // from E0040000
 #define SIG_R_180    0x1474d0f5 // from E0040000
 #define SIG_R5_152   0xf10e9902 // from E0100000
+#define SIG_R5_210   0x0f7defbe // from E0100000
 #define SIG_R6_150   0x129372a8 // from E0100000
 #define SIG_RP_160   0xECDDA78C // from E0040000
 #define SIG_SX70_111 0x7c81fbc1 // from 0xe004000
