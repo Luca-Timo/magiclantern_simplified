@@ -80,9 +80,16 @@ struct prop_lens_static_data
         uint8_t                 demandWarnDispFromLens;
         uint8_t                 demandWarnDispFromAdp;
         uint8_t                _unk_07[13];
+        /* R5 2.1.0: 0x1D0 bytes (PropertyMgr post 0xe07ea24a from 0xe057770c with
+         * 0x1D0; getter 0xe0110264 copies 0x1D0). Canon's code reads lens_id
+         * (0x28), lens_id_ext (0x2a), fl_tele (0x2e), extender_id (0x4d) and
+         * extenderMountInfo (0x58) at the offsets above. Where the 8 new bytes sit
+         * is not known: appended here, so fields after 0x58 (lens_name,
+         * lens_is_funct_exists...) are unverified on 2.1.0. */
+        uint8_t                _unk_210[8];
 };
 
-SIZE_CHECK_STRUCT( prop_lens_static_data, 0x1C8 );
+SIZE_CHECK_STRUCT( prop_lens_static_data, 0x1D0 );
 
 /*
  * PROP_LENS_DYNAMIC_DATA structure
@@ -102,73 +109,44 @@ SIZE_CHECK_STRUCT( prop_lens_static_data, 0x1C8 );
  * First field of "ShootingInfoEx" used by that print is also first field of
  * prop_lens_dynamic_data embedded into "ShootingInfoEx".
  */
+/*
+ * R5 2.1.0: PROP_LENS_DYNAMIC_DATA is 0x90 bytes (PropertyMgr post 0xe07ea24a
+ * from 0xe057778a: id 0x80020037, data RAM 0x130c58, size 0x90), not the
+ * R6-style 0x94 this header used, so ML's handler ignored it ("0mm").
+ * From the LiveView RAM dump (2026-11-30), taken with NO electronic lens
+ * reporting (static data: attached 0, lens id 0, no name): 50 at 0x40 and 0x42,
+ * most likely Canon's no-lens default (IBIS assumes 50 mm), AVEF.. = 0x540.
+ * So FL at 0x40 is a strong hint, NOT verified with a real lens; the R6 layout
+ * had it at 0x4e. Fields after focal_len_image keep the R6 order: unverified.
+ * To verify on the camera: read 0x130c58 (0x90 bytes, Canon's copy) over USB
+ * with a zoom at several focal lengths (camera backlog).
+ */
 struct prop_lens_dynamic_data {
-        uint16_t                AVEF;             // ShootingInfoEx: avef
-        uint16_t                AVO;              // ShootingInfoEx: avo
-        uint16_t                AVMAX;            // ShootingInfoEx: avmax
-        uint16_t                AVD;              // Not referenced in M50
-        uint16_t                NowAvRF;          // Referenced 850D, R6
-        uint16_t                NowAvEF;          // Not referenced in M50. Before 850D named just NowAv
-        uint8_t                _pad_01[22];       // M50, R, RP, 250D, 850D, R6
-        uint16_t                jsstep;
-        uint8_t                _pad_02[4];        // M50, R, RP, 250D, 850D, R6
-        uint16_t                IDC;
-        uint8_t                _pad_03[2];        // R, RP, 850D, R6; not on M50, 250D (alignment?)
-        uint16_t                po;
-        uint16_t                po05;
-        uint16_t                po10;
-        uint16_t                po00;
-        uint16_t                po15;
-        uint16_t                Npo;
-        uint16_t                po0;
-        uint16_t                po25;
-        uint16_t                po50;
-        uint16_t                po75;
-        uint16_t                po100;            // po100+ not referenced on 850D
-        uint16_t                po125;
-        uint16_t                po150;
-        uint16_t                po175;
-        uint16_t                po200;
-        uint8_t                 v0;               // vignetting
-        uint8_t                 v1;
-        uint8_t                 v2;
-        uint8_t                 v3;
-        uint16_t                FL;
-        uint16_t                focal_len_image;  // ShootingInfoEx R6, R
-        uint16_t                focus_far;        // ShootingInfoEx: abs_inf; FarAbs
-        uint16_t                focus_near;       // ShootingInfoEx: abs_near; NearAbs
-        uint16_t                zoomPos;          // ShootingInfoEx: zoom_pos
-        uint16_t                focusPos;         //
-        uint16_t                fineFocusPos;     // ShootingInfoEx: fine_focus_pos
-        uint16_t                HighResoZoomPos;  // ShootingInfoEx: high_res_zoom_pos
-        uint16_t                HighResoFocusPos; // ShootingInfoEx: high_res_focus_pos
-        uint8_t                _r6_01[6];         // only on R6, some extra fields?
-        uint8_t                 abstat;           // lens abberation related; exists only on R series
-        uint8_t                 st1;
-        uint8_t                 st2;              // & 0x80 true -> MF, false -> AF
-        uint8_t                 st3;              // & 0x0F looks equv to PROP_LV_LENS_STABILIZE
+        uint16_t                AVEF;             // 0x00
+        uint16_t                AVO;              // 0x02
+        uint16_t                AVMAX;            // 0x04
+        uint16_t                AVD;              // 0x06
+        uint16_t                NowAvRF;          // 0x08
+        uint16_t                NowAvEF;          // 0x0a
+        uint8_t                _unk_0c[0x34];     // jsstep, IDC, po* in the R6 layout; not decoded
+        uint16_t                FL;               // 0x40 likely (no-lens default 50)
+        uint16_t                focal_len_image;  // 0x42 likely (same value)
+        uint16_t                focus_far;        // 0x44 assumed
+        uint16_t                focus_near;       // 0x46 assumed
+        uint16_t                zoomPos;          // 0x48 assumed
+        uint16_t                focusPos;         // 0x4a assumed
+        uint16_t                fineFocusPos;     // 0x4c assumed
+        uint16_t                HighResoZoomPos;  // 0x4e assumed
+        uint16_t                HighResoFocusPos; // 0x50 assumed
+        uint8_t                 abstat;           // 0x52 assumed
+        uint8_t                 st1;              // 0x53 assumed
+        uint8_t                 st2;              // 0x54 assumed
+        uint8_t                 st3;              // 0x55 assumed: not used on R5 (lens.c)
         uint8_t                 st4;
         uint8_t                 st5;
-        uint8_t                _pad_04[3];        // M50, R, RP, 250D, 850D, R6
-        uint8_t                 FcsSt1;           // FocusStep?
-        uint8_t                 FcsSt2;           // FcsSt* are unnamed on M50
-        uint8_t                 FcsSt3;
-        uint8_t                 FcsSt4;
-        uint8_t                 ZmSt1;            // ZoomStep?
-        uint8_t                 ZmSt2;            // ZmSt* are unnamed on M50
-        uint8_t                 ZmSt3;
-        uint8_t                 ZmSt4;
-        uint8_t                _pad_05[4];        // M50, R, RP, 250D, 850D, R6
-        uint8_t                _pad_05a;          // R, RP, R6 (alignment?)
-        uint16_t                ts_shift;         // via ShootingInfoEx
-        uint8_t                 ts_tilt;          // via ShootingInfoEx
-        uint8_t                 ts_all_revo;      // via ShootingInfoEx
-        uint8_t                 ts_ts_revo;       // via ShootingInfoEx
-        uint8_t                _pad_06[7];        // M50, R, RP, 250D, 850D, R6
-        uint8_t                 LENSEr;           // not mentioned on 850D
-        uint8_t                _pad_07[11];       // R6
+        uint8_t                _unk_58[0x38];
 };
 
-SIZE_CHECK_STRUCT( prop_lens_dynamic_data, 0x94 );
+SIZE_CHECK_STRUCT( prop_lens_dynamic_data, 0x90 );
 
 #endif

@@ -2071,7 +2071,9 @@ PROP_HANDLER( PROP_LENS_DYNAMIC_DATA )
 
     const struct prop_lens_dynamic_data * const _dynamic = (void*) buf;
     lens_info.focal_len        = _dynamic->FL;
+#ifndef CONFIG_R5
     lens_info.IS               = (_dynamic->st3 & 0xF); //last 8 bits looks like PROP_LV_LENS_STABILIZE equiv.
+#endif                         // R5 2.1.0: st3 offset unverified; IS comes from PROP_LENS_STATIC_DATA
 
     // This can be used to fake PROP_AF_MODE. Works only on lenses with physical AF/MF switch.
     //af_mode = (_dynamic->st2 & 0x80) ? AF_MODE_MANUAL_FOCUS : AF_MODE_ONE_SHOT; // true -> MF, false -> AF
@@ -2088,7 +2090,9 @@ PROP_HANDLER( PROP_LENS_DYNAMIC_DATA )
 
     // PROP_LENS_DYNAMIC_DATA provides focus near and focus far values.
     // We compute focus dist using harmonic mean ( 2*Dn*Df / (Dn + Df) )
-    lens_info.focus_dist       = (2*_dynamic->focus_near*_dynamic->focus_far) / (_dynamic->focus_near + _dynamic->focus_far);
+    // near = far = 0 when there is no distance info (R5 dump without an electronic lens)
+    int focus_sum = _dynamic->focus_near + _dynamic->focus_far;
+    lens_info.focus_dist       = focus_sum ? (2*_dynamic->focus_near*_dynamic->focus_far) / focus_sum : 0;
 
     // We can get this data for free, do we need to compute it in our code?
     //lens_info.dof_near         = _dynamic->focus_near * 10;
