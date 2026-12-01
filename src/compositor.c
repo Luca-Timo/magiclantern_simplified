@@ -133,11 +133,13 @@ struct MARV *_compositor_create_layer(uint32_t bmp_w, uint32_t bmp_h)
  *  - MARV has the 64-bit IBus address of the layer data (see vram.h).
  *  - Ximr (bus master XIMR_PID) may only read some DRAM channels (R8: Ch1
  *    and Ch2, not Ch3) and asserts on others; exmem_ibus_alloc() checks it.
- *  - The display is described in bmp.h (DISPLAY_W, ...); our layer holds
- *    just the display and bmp.c scales ML's screen into it.
+ *  - R8: the display is described in bmp.h (DISPLAY_W, ...); our layer
+ *    holds just the display and bmp.c scales ML's screen into it.
+ *  - R5: the display shows a 720x480 area of each layer, like DIGIC 8, so
+ *    without DISPLAY_W our layer is ML's usual BMP buffer (as on DIGIC 8).
  */
-#if !defined(CONFIG_COMPOSITOR_XCM_V2) || !defined(CONFIG_RSCMGR_IBUS) || !defined(XIMR_PID) || !defined(DISPLAY_W)
-#error "DIGIC X dedicated layer needs CONFIG_COMPOSITOR_XCM_V2, CONFIG_RSCMGR_IBUS, XIMR_PID and DISPLAY_W"
+#if !defined(CONFIG_COMPOSITOR_XCM_V2) || !defined(CONFIG_RSCMGR_IBUS) || !defined(XIMR_PID)
+#error "DIGIC X dedicated layer needs CONFIG_COMPOSITOR_XCM_V2, CONFIG_RSCMGR_IBUS and XIMR_PID"
 #endif
 #endif
 
@@ -252,6 +254,10 @@ int compositor_layer_setup()
     XCM_SetLayerOffset(_pXCM, newLayerID, 0, 0);
 #else
     XCM_SetSourceArea(_pXCM, newLayerID, -BMP_W_MINUS, -BMP_H_MINUS, BMP_W_PLUS + BMP_W_MINUS, BMP_H_PLUS + BMP_H_MINUS);
+#ifdef CONFIG_DIGIC_X
+    // a free slot may still have an old offset
+    XCM_SetLayerOffset(_pXCM, newLayerID, 0, 0);
+#endif
 #endif
     XOC_SetLayerEnable(0, 0, newLayerID, 1); // seems layer is enabled by default
 #endif // CONFIG_COMPOSITOR_XCM_V2

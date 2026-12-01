@@ -462,6 +462,12 @@ void _update_vram_params()
     bm2lv.ty = hdmi_code >= 5 ? (video_mode_resolution>0 ? 30 : 60) : 0;
     bm2lv.sx = hdmi_code >= 5 ? 2048 : EXT_MONITOR_RCA ? 768 : 1024;
     bm2lv.sy = 1024 * vram_lv.height / (hdmi_code >= 5 ? 540 : 480); // no black bars at top or bottom
+    #ifdef CONFIG_LV_YUV_FROM_IBUS
+    // R5: the LCD LV image is 1024 wide, not 720 as the LCD case above assumes
+    // (zebras / false color showed only the left 720 columns, checked over USB)
+    if (hdmi_code < 5 && !EXT_MONITOR_RCA)
+        bm2lv.sx = 1024 * vram_lv.width / 720;
+    #endif
 #endif
     
     //~ lv_ratio_num = hdmi_code >= 5 ? 16 : 3;
@@ -519,7 +525,11 @@ void _update_vram_params()
     lv2hd.ty = -LV2HD_DY(BM2LV_Y(os.y0 + bar_y));
 
 //~ #ifndef CONFIG_5DC
+#ifdef CONFIG_LV_YUV_FROM_IBUS
+    if (1) // HD buffer = LV copy
+#else
     if (!lv) // HD buffer not active, use LV instead
+#endif
     {
         lv2hd.sx = lv2hd.sy = 1024;
         lv2hd.tx = lv2hd.ty = 0;
@@ -576,8 +586,17 @@ void yuv422_buffer_check()
     }
 }
 
+#ifdef CONFIG_LV_YUV_FROM_IBUS
+extern void *r5_lv_yuv422();
+#endif
+
 static inline void * get_yuv422buffer(int offset)
 {
+#ifdef CONFIG_LV_YUV_FROM_IBUS
+    /* one ML-side copy of the current frame, no Canon buffer rotation */
+    return r5_lv_yuv422();
+#endif
+
     // This function assumes the cam is triple-buffered, but not
     // all cams are, hence the special casing.
     //
@@ -667,6 +686,11 @@ int first_video_clip = 1;
 struct vram_info * get_yuv422_vram()
 {
     vram_params_update_if_dirty();
+
+#ifdef CONFIG_LV_YUV_FROM_IBUS
+    vram_lv.vram = r5_lv_yuv422();
+    return &vram_lv;
+#endif
     
     if (digic_zoom_overlay_enabled()) // compute histograms and such on full-screen image
     {
@@ -712,6 +736,9 @@ struct vram_info * get_yuv422_hd_vram()
 //~ #ifndef CONFIG_5DC
     if (!lv) // play/quickreview, HD buffer not active => use LV instead
         return get_yuv422_vram();
+#ifdef CONFIG_LV_YUV_FROM_IBUS
+    return get_yuv422_vram();   /* no HD buffer known: HD = LV (identity mapping in _update_vram_params) */
+#endif
 //~ #endif
 
     vram_hd.vram = CACHEABLE(YUV422_HD_BUFFER_DMA_ADDR);

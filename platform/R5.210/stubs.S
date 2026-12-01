@@ -149,13 +149,16 @@ THUMB_FN(0xe07ded56, msg_queue_post)                        // 2.1.0: KerQueue.c
 THUMB_FN(0xe07ded8c, msg_queue_count)                       // 2.1.0: KerQueue.c
 
 /** Memory **/
+THUMB_FN(0xe029c20e, ptp_register_handler)                  // 2.1.0: (opcode, handler, notify); Canon registers 0x1001.. with notify=0;
+                                                            // notify!=0 sends PTP event 0x4008. Handler args as ML's PTP_HANDLER (ctx in r1)
 THUMB_FN(0xe0994420, AllocateMemoryResource)                // 2.1.0: fn-ptr table @0x5284 slot 0 (4 args)
 THUMB_FN(0xe099444e, AllocateContinuousMemoryResource)      // 2.1.0: slot 1; called (size,cbr,&ctx,flags) then waits; +0x2e as 1.5.2
 THUMB_FN(0xe099447c, FreeMemoryResource)                    // 2.1.0: slot 2 (3 args); +0x2e as 1.5.2
 //THUMB_FN(0xe07f4dbc,  ConcatMemorySuite)                  // Via debug msg with fn name (after call). Not used by ML, but utilizes functions below:
 THUMB_FN(0xe07e2232, GetFirstChunkFromSuite)                // 2.1.0: PackMem.c: returns head chunk of suite
 THUMB_FN(0xe07e2ae2, GetNextMemoryChunk)                    // 2.1.0: PackMem.c (suite, chunk) -> next or 0
-THUMB_FN(0xe07e2002, GetMemoryAddressOfMemoryChunk)         // 2.1.0: PackMem.c: returns chunk[6] (address)
+THUMB_FN(0xe07e2002, _GetMemoryAddressOfMemoryChunk)        // 2.1.0: PackMem.c: returns chunk[6] (address). Asserts on IBus-only pools: wrapped by exmem.c (CONFIG_RSCMGR_IBUS)
+THUMB_FN(0xe07e204a, GetIBusAddressOfMemoryChunk)           // 2.1.0: u64 (chunk), PackMem.c next fn; owner +0x40/+0x44 IBus base (0xe018635e), else MemifApiWrapper 0xe0831ab0
 THUMB_FN(0xe07e1c8e, CreateMemoryChunk)                     // 2.1.0: PackMem.c malloc(0x30), (addr,size,flags); called from CreateMemorySuite
 THUMB_FN(0xe07e21dc, AddMemoryChunk)                        // 2.1.0: PackMem.c (suite, chunk) links + adds size/count
 THUMB_FN(0xe07e26a0, CreateMemorySuite)                     // 2.1.0: PackMem.c malloc(0x18) then CreateMemoryChunk
@@ -197,6 +200,19 @@ THUMB_FN(0xe01a9b0c, XimrExe);                              // 2.1.0: VMIX loop 
 THUMB_FN(0xe017a000, XCM_GetSourceSurface)                  // 2.1.0: "XCM_GetSourceSurface"
 //THUMB_FN(0xe017712e, XCM_MakeContext)                     // by debug message. Not used in code, left for reference below.
 DATA_PTR(  0x1508f0, _pXCM);                                // 2.1.0: r0 to XCM_MakeContext(0xe0179b4a) from VMIX
+
+/**
+ * For CONFIG_COMPOSITOR_DEDICATED_LAYER: XCM_V2 API, same as R8 / DIGIC 8.
+ * R5 2.1.0: 4 source layer slots at _pXCM + 0x1700 + 0x24 * n (R8: +0x1658):
+ * MARV *, area (x, y, w, h), offset (x, y). Canon uses slots 0 and 1, both
+ * 2048x1080 layers showing area (152, 30, 720, 480). Slots 2, 3 free.
+ * (measured in a LiveView RAM dump, 2026-11-30)
+ */
+THUMB_FN(0xe0179d7e, XCM_SetSourceSurface)                  // 2.1.0: "XCM_SetSourceSurface layerIndex = %d"; (pXCM, layer < 4, MARV *)
+THUMB_FN(0xe017a038, XCM_SetSourceArea)                     // 2.1.0: "XCM_SetSourceArea layerIndex = %d"; writes +0x1704.. per layer
+THUMB_FN(0xe017a08a, XCM_SetLayerOffset)                    // 2.1.0: "XCM_SetLayerOffset layerIndex = %d"; x rounded down to 4
+THUMB_FN(0xe0260a62, XOC_SetLayerEnable)                    // 2.1.0: VMIX wrapper (disp < 3, xoc < 4, layer, enable) -> XOC_SetLayerEnable 0xe01a5a24
+DATA_PTR(   0x1996c, display_refresh_needed)                // 2.1.0: VMIX_TransferRectangleToVram (0xe026051e) does nothing while *(0x19954 + 0x18) == 0
 
 /** Wrong on purpose **/
 DATA_PTR(       0x0, LCD_Palette)                           // 2.1.0: wrong on purpose, as 1.5.2

@@ -72,25 +72,27 @@
 //#define LVAE_ISO_SPEED  (*(uint8_t* )(LVAE_STRUCT+0xXX))  //WRONG, not sure how to follow
 
 /*
- * DISP_VRAM had a nasty surprise on R5 - vram pointers are over 32 bits.
- * FIO has new functions - ReadIBus and WriteIBus, and those are used in a function
- * that dumps LV. At this moment we have no idea how it works.
+ * LiveView YUV buffers (2.1.0, from a LiveView RAM dump, 2026-11-30).
+ *
+ * Canon's display manager (CurrentImgAddr getter 0xe025d82a, struct *(0x10644))
+ * keeps the LV image as 64-bit IBus addresses on DRAM Ch3 (e.g. 3:00ed5400),
+ * which no fixed CPU memory window maps (see src/ibus.h).
+ *
+ * NOT the LV image (checked live over USB, 2026-12-01): the MARV embedded
+ * in the XCM context at +0x6d0 (1024 x 682, flags 0x11060200, DRAM Ch2,
+ * double-buffered 0x60677900 / 0x60ccbc00) holds Canon's GUI only (shooting
+ * info, histogram, grid) as 12-bit YUV 4:2:2, 3 bytes per pixel (6 bytes per
+ * pixel pair, big-endian 12-bit fields, field 0 = chroma ~0x800). No camera
+ * image in it, even with a lens and LiveView running.
  */
-
 #define YUV422_LV_BUFFER_1   0x0
 #define YUV422_LV_BUFFER_2   0x0
 #define YUV422_LV_BUFFER_3   0x0
 
-//#define DISP_VRAM_STRUCT_PTR *(unsigned int *)0x9ed0             // DispVram structure
-//#define DV_DISP_TYPE  *((unsigned int *)(DISP_VRAM_STRUCT_PTR + 0xC))   // Display type mask
-//#define DV_VRAM_LINE  *((unsigned int *)(DISP_VRAM_STRUCT_PTR + 0xA4))  // Pointer to LV buffer for HDMI output
-//#define DV_VRAM_PANEL *((unsigned int *)(DISP_VRAM_STRUCT_PTR + 0xAC))  // Pointer to LV buffer for Panel output
-//#define DV_VRAM_EVF   *((unsigned int *)(DISP_VRAM_STRUCT_PTR + 0xB4))  // Pointer to LV buffer for EVF output
-
-/* Hardcoded to Panel for now. It would be easier if we can replace this with a
- * function call that would be put into function_overrides.c. Then we could just
- * define full structs there instead of playing with pointers */
+/* Unknown: the LV image is the DRAM Ch3 one above (not CPU-mapped); XCM+0x6d0
+ * is the GUI, see above. Access via a dynamic window / EDMAC still to do. */
 #define YUV422_LV_BUFFER_DISPLAY_ADDR 0x0
+
 #define YUV422_LV_PITCH               1024       // depends on display type
 
 #define YUV422_HD_BUFFER_DMA_ADDR 0x0 // it expects this to be shamem_read(some_DMA_ADDR)
@@ -155,3 +157,20 @@ extern int winsys_bmp_dirty_bit_neg;
 // XCM + 0x10 is first XC
 #define XCM_PTR *(unsigned int *)0x1508F0 // 2.1.0: same as _pXCM
 #define XIMR_CONTEXT ((unsigned int *)(XCM_PTR + 0x10))
+
+/**
+ * DIGIC X IBus, see src/ibus.h. R5 2.1.0: MEMIF base 0xd2144000 (R8: 0xd2044000).
+ * Boot code 0xe000bc30 programs the 12 fixed windows exactly as on R8;
+ * DRAM Ch3 has no fixed window.
+ */
+#define MEMIF_WINDOW_REGS         0xd2144080    // MMIO, 12 fixed memory windows (boot code 0xe000bc30)
+#define MEMIF_DYNWIN_REGS         0xd21440b0    // MMIO, dynamic windows 12..15 (target, range); Canon parks them at c/d/e/f0000001
+#define XIMR_PID                  0x12          // bus master pid of Ximr (display), as R8; only used with MEMIARB_PID_TABLE (not defined on R5 yet)
+
+/**
+ * RscMgr pool type ID (4th argument of (Continuous)AllocateMemoryResource),
+ * used by shoot_malloc / fio_malloc. ML's default 0x50 asserts in
+ * RscMgrOldApiWrapper.c line 319 on R5 2.1.0 (seen in qemu: fio_malloc(1M)),
+ * as on R8. 0 = generic pool, as R8.
+ */
+#define RSCMGR_TYPE_ID            0

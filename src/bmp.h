@@ -164,6 +164,13 @@ inline uint8_t *bmp_vram_raw() {
     #define CANON_GUI_Y0        37
     #endif
 
+    #if defined(CONFIG_R5)
+    /* Canon's GUI layers are 2048x1080; the display shows the 720x480 area
+     * at (CANON_GUI_X0, CANON_GUI_Y0) of each (XCM, 2.1.0 LiveView dump). */
+    #define CANON_GUI_X0        152
+    #define CANON_GUI_Y0        30
+    #endif
+
     #if defined(CONFIG_DIGIC_X) && !defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(DISPLAY_W)
     // kitor FIXME: R5 has different layer size and position...
     // this is a temporary integration before a proper one will be developed

@@ -5957,7 +5957,7 @@ void select_menu(char* name, int entry_index)
 
 static void select_menu_recursive(struct menu * selected_menu, const char * entry_name)
 {
-    printf("select_menu %s -> %s\n", selected_menu->name, entry_name);
+    printf("select_menu %s -> %s\n", selected_menu->name, entry_name ? entry_name : "(none)");
 
     /* update selection flag for all entries from this menu */
     for (struct menu * menu = menus; menu; menu = menu->next)

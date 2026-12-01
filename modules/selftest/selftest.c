@@ -1150,8 +1150,18 @@ static void stub_test_task(void* arg)
     stub_passed_tests = 0;
     stub_failed_tests = 0;
     
-    enter_play_mode();
-    TEST_FUNC_CHECK(is_play_mode(), != 0);
+    /* R5 (DIGIC X) port: play mode, EDMAC, cache, AF, ENGIO, display and
+     * exmem tests use hardware paths that aren't ported (or emulated) yet */
+    int r5 = is_camera("R5", "*");
+    if (r5)
+    {
+        TEST_MSG("R5: skipping play mode, EDMAC, cache, AF, exmem, ENGIO, display, GUI (photo/movie) tests\n");
+    }
+    else
+    {
+        enter_play_mode();
+        TEST_FUNC_CHECK(is_play_mode(), != 0);
+    }
 
     // this test can be repeated many times, as burn-in test
     int n = (int)arg > 0 ? 1 : 100;
@@ -1162,24 +1172,24 @@ static void stub_test_task(void* arg)
     for (int i=0; i < n; i++)
     {
         stub_test_model_id();               stub_test_save_log();
-        stub_test_edmac();                  stub_test_save_log();
-        stub_test_cache();                  stub_test_save_log();
-        stub_test_af();                     stub_test_save_log();
+        if (!r5) stub_test_edmac();                  stub_test_save_log();
+        if (!r5) stub_test_cache();                  stub_test_save_log();
+        if (!r5) stub_test_af();                     stub_test_save_log();
         stub_test_file_io();                stub_test_save_log();
         stub_test_gui_timers();             stub_test_save_log();
         stub_test_other_timers();           stub_test_save_log();
         stub_test_malloc_n_allocmem();      stub_test_save_log();
-        stub_test_exmem();                  stub_test_save_log();
+        if (!r5) stub_test_exmem();                  stub_test_save_log();
         stub_test_strings();                stub_test_save_log();
-        stub_test_engio();                  stub_test_save_log();
-        stub_test_display();                stub_test_save_log();
+        if (!r5) stub_test_engio();                  stub_test_save_log();
+        if (!r5) stub_test_display();                stub_test_save_log();
         stub_test_dryos();                  stub_test_save_log();
-        stub_test_gui();                    stub_test_save_log();
+        if (!r5) stub_test_gui();                  stub_test_save_log();
 
         beep();
     }
 
-    enter_play_mode();
+    if (!r5) enter_play_mode();
 
     TEST_MSG(
         "=========================================================\n"

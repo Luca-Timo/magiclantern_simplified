@@ -1715,6 +1715,10 @@ draw_zebra_and_focus( int Z, int F )
     
     #ifdef FEATURE_ZEBRA
     draw_zebras(Z);
+    #ifdef FEATURE_VRAM_RGBA
+    /* zebras write the indexed buffer directly: have it converted to RGBA */
+    if (Z) ml_refresh_display_needed = 1;
+    #endif
     #endif
     
     #ifdef FEATURE_FOCUS_PEAK
@@ -3017,7 +3021,9 @@ struct menu_entry zebra_menus[] = {
             {
                 .name = "Histogram type",
                 .priv = &hist_type,
+                #ifdef FEATURE_RAW_HISTOGRAM
                 .update = raw_histo_update,
+                #endif
                 #ifdef FEATURE_RAW_HISTOGRAM
                 .max = 3,
                 #else
@@ -3561,7 +3567,12 @@ int liveview_display_idle()
         )
         return 0;
 
-#ifdef CONFIG_DIGIC_678X
+#ifdef CONFIG_LV_NO_LIVEVIEWAPP_DIALOG
+/* R5 2.1.0: LiveViewApp_dialog (0x21e74, set by _StartLiveViewApp) stays 0
+ * in LiveView (checked live over USB). The common checks above (gui_state
+ * 0 = idle, 1 = Canon menu, 9 = Q menu; CURRENT_GUI_MODE) already cover it. */
+    return lv;
+#elif defined(CONFIG_DIGIC_678X)
 /* For Digic 6 and up. Check if LiveViewApp dialog pointer is not null.
  * This is true only in LV.
  * Maybe this can be backported to below Digic 6 - needs research. */

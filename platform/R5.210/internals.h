@@ -5,6 +5,14 @@
 /** This camera has a DIGIC X chip */
 #define CONFIG_DIGIC_X
 
+/** LV image is copied from DRAM Ch3 (10-bit) to an 8-bit UYVY buffer by
+ *  platform/R5.210/r5_lvbuf.c; vram.c uses that instead of a fixed buffer */
+#define CONFIG_LV_YUV_FROM_IBUS
+
+/** LiveViewApp_dialog stays NULL in LiveView on 2.1.0: liveview_display_idle()
+ *  (zebra.c) relies on gui_state / CURRENT_GUI_MODE instead */
+#define CONFIG_LV_NO_LIVEVIEWAPP_DIALOG
+
 /* has LV (as on R6/R/RP). Without this ML's `lv` stays 0 on R5, so opening the
  * ML menu in LiveView requested Canon's MENU mode and froze the GUI (2.1.0 test). */
 #define CONFIG_LIVEVIEW
@@ -33,3 +41,8 @@
 
 #define CONFIG_TASK_STRUCT_V2_SMP
 #define CONFIG_TASK_ATTR_STRUCT_V5
+
+/** RscMgr pools described by an IBus base: GetMemoryAddressOfMemoryChunk
+ *  is implemented in exmem.c on top of GetIBusAddressOfMemoryChunk + src/ibus.h.
+ *  Also gives exmem_ibus_alloc() the IBus address of ML's compositor layer. */
+#define CONFIG_RSCMGR_IBUS

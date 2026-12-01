@@ -18,6 +18,15 @@ PLATFORM_ARCH = armv7-a
 
 ML_BOOT_OBJ = boot-d678.o
 ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/function_overrides.o
+ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_probe.o
+ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_lvbuf.o
+ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_layer.o
+ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_qtest.o
+
+# USB debugging: CHDK PTP protocol (memory read/write, file transfer, call).
+# "override": platform/Makefile sets these to n after this point
+override CONFIG_PTP = y
+override CONFIG_PTP_CHDK = y
 
 include ../Makefile
 .DEFAULT_GOAL := $(BUILD_DIR)/cam_complete

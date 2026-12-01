@@ -349,6 +349,14 @@ static void run_test()
 {
     DryosDebugMsg(0, 15, "run_test fired");
 
+#if defined(CONFIG_R5)
+    // R5 2.1.0: dumpf from an ML task reboots the camera; run the IBus /
+    // memory probe instead (platform/R5.210/r5_probe.c)
+    extern void r5_probe(void);
+    r5_probe();
+    return;
+#endif
+
     // This is useful for devs, via normal users, as it dumps the internal
     // log to disk as log0000.log.  This holds DryosDebugMsg() messages,
     // before sending to uart.  Holds more events than you see on uart,

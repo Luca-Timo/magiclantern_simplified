@@ -78,7 +78,8 @@ uint32_t ptp_register_all_handlers()
 static void ptp_init( void *unused )
 {
 #ifndef CONFIG_40D 
-	ptp_register_all_handlers();
+	uint32_t ret = ptp_register_all_handlers();
+	printf("[PTP] handlers registered, ret=%x\n", ret);
 #endif
 }
 

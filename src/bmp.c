@@ -86,8 +86,20 @@
         return bmp_buf;
     }
 
+    #ifdef FEATURE_VRAM_RGBA
+    static uint8_t *bmp_vram_indexed;
+    #endif
+
     uint8_t* bmp_vram_real()
     {
+        #ifdef FEATURE_VRAM_RGBA
+        /* The "real" BMP buffer is ML's indexed buffer, which refresh_yuv_from_rgb()
+         * converts into the RGBA layer. bmp_vram_raw() is Canon's 32-bit ARGB GUI
+         * layer: code writing 8-bit palette indices there (zebras, false color,
+         * zebra mirror cleanup) scribbled into Canon's pixels and never showed up
+         * (R5, checked over USB: bmp_vram_real() pointed into XCM slot 0). */
+        return bmp_vram_indexed ? bmp_vram_indexed + BMP_HDMI_OFFSET : NULL;
+        #endif
         return (uint8_t *)((uintptr_t)BMP_VRAM_START(bmp_vram_raw()) + BMP_HDMI_OFFSET);
     }
 
@@ -108,7 +120,7 @@ void bmp_draw_to_idle(int value) { bmp_idle_flag = value; }
 
 #ifdef FEATURE_VRAM_RGBA
 struct MARV *rgb_vram_info = NULL;
-static uint8_t *bmp_vram_indexed = NULL;
+/* bmp_vram_indexed: declared above bmp_vram_real() */
 // SJE what is an appropriate priority for this task?
 TASK_CREATE( "redraw_task", refresh_yuv_from_rgb_task, 0, 0x1e, 0x1000 );
 #endif
@@ -278,6 +290,66 @@ static int own_layer(const struct MARV *marv)
 }
 #endif // DISPLAY_W
 
+#if defined(CONFIG_DIGIC_X) && defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(DISPLAY_W)
+/*
+ * DIGIC X without DISPLAY_W (R5): the display shows a 720x480 area of each
+ * XCM layer, like on DIGIC 8.
+ *
+ * ML's own layer (compositor.c) is the usual BMP buffer (BMPPITCH x
+ * BMP_TOTAL_HEIGHT, ML (0,0) at (-BMP_W_MINUS, -BMP_H_MINUS)); every pixel
+ * in it is ours, so transparent pixels are written too (that is how ML
+ * erases).
+ *
+ * If the layer could not be set up, we draw into Canon's GUI layer
+ * (marv->width pixels per row), which shows ML (0,0) at
+ * (CANON_GUI_X0, CANON_GUI_Y0), and keep Canon's pixels where ML draws
+ * nothing.
+ */
+static uint32_t *dx_canon_layer_origin(struct MARV *marv)
+{
+    /* Canon layer pixel of BMP index (0,0) = ML (BMP_W_MINUS, BMP_H_MINUS) */
+    return (uint32_t *)marv->bitmap_data
+        + (CANON_GUI_Y0 + BMP_H_MINUS) * marv->width
+        + (CANON_GUI_X0 + BMP_W_MINUS);
+}
+
+static void FAST dx_refresh_from_indexed(void)
+{
+    struct MARV *marv = rgb_vram_info;      // read once: compositor_layer_setup() may switch it
+    const uint8_t *b = bmp_vram_indexed;
+
+    if (marv == pNewLayer)
+    {
+        uint32_t *d = (uint32_t *)marv->bitmap_data;
+        for (size_t n = 0; n < BMP_VRAM_SIZE; n++)
+        {
+            *d++ = indexed2rgb(*b++);
+        }
+        return;
+    }
+
+    #ifdef CONFIG_INSTALLER
+    int keep = 1;
+    #else
+    int keep = !zebra_should_run();     // zebras: always draw our stuff, including full alpha
+    #endif
+
+    uint32_t *row = dx_canon_layer_origin(marv);
+    for (int y = 0; y < BMP_TOTAL_HEIGHT; y++, row += marv->width)
+    {
+        uint32_t *d = row;
+        for (int x = 0; x < BMPPITCH; x++, d++)
+        {
+            uint32_t rgb = indexed2rgb(*b++);
+            if (rgb || !keep)
+            {
+                *d = rgb;
+            }
+        }
+    }
+}
+#endif
+
 void refresh_yuv_from_rgb(void)
 {
     if (rgb_vram_info == NULL)
@@ -311,6 +383,9 @@ void refresh_yuv_from_rgb(void)
         #endif
         display_scale_from_indexed(bmp_vram_indexed, layer + CANON_GUI_DISPLAY, CANON_GUI_PITCH, keep);
     }
+#elif defined(CONFIG_DIGIC_X) && defined(CONFIG_COMPOSITOR_DEDICATED_LAYER)
+    // R5: same geometry as DIGIC 8, see dx_refresh_from_indexed()
+    dx_refresh_from_indexed();
 #else
     // get our indexed buffer, convert into our real rgb buffer
     uint8_t *b = bmp_vram_indexed;
@@ -327,6 +402,14 @@ void refresh_yuv_from_rgb(void)
     else{
 #endif
 #if defined(CONFIG_DIGIC_X) && !defined(CONFIG_COMPOSITOR_DEDICATED_LAYER)
+        #ifdef CONFIG_R5
+        // ML's own layer (platform/R5.210/r5_layer.c): nothing below redraws
+        // it, so transparent pixels must be written too (erase old drawing)
+        extern int r5_layer_in_use;
+        int own_layer_full = r5_layer_in_use;
+        #else
+        int own_layer_full = 0;
+        #endif
         // kitor FIXME this is the loop altered to work with 2048x1080 layers.
         // Resolution needs confirmation on R6.
         //
@@ -340,7 +423,7 @@ void refresh_yuv_from_rgb(void)
             for(uint x = 0; x < BMPPITCH; x++ )
             {
                 uint32_t rgb = indexed2rgb(*b);
-                if ((rgb && 0xff000000) == 0x00000000)
+                if ((rgb && 0xff000000) == 0x00000000 && !own_layer_full)
                     rgb_data++;
                 else
                     *rgb_data++ = rgb;
@@ -393,6 +476,20 @@ void rgba_buffer_clear()
     else
     {
         display_clear(layer + CANON_GUI_DISPLAY, CANON_GUI_PITCH);
+    }
+#elif defined(CONFIG_DIGIC_X) && defined(CONFIG_COMPOSITOR_DEDICATED_LAYER)
+    struct MARV *marv = rgb_vram_info;      // read once, see dx_refresh_from_indexed()
+    if (marv == pNewLayer)
+    {
+        bzero32(marv->bitmap_data, BMP_VRAM_SIZE*4);
+    }
+    else
+    {
+        uint32_t *row = dx_canon_layer_origin(marv);
+        for (int y = 0; y < BMP_TOTAL_HEIGHT; y++, row += marv->width)
+        {
+            bzero32(row, BMPPITCH * 4);
+        }
     }
 #else
     bzero32(rgb_vram_info->bitmap_data, BMP_VRAM_SIZE*4);
