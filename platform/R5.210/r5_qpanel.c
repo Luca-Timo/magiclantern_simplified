@@ -12,6 +12,8 @@
 
 #include "dryos.h"
 #include "menu.h"
+#include "propvalues.h"
+#include "gui.h"
 
 #ifdef CONFIG_QEMU
 
@@ -22,12 +24,20 @@
 extern void GUI_PostButton(int event, int arg);
 extern int ml_started;
 
+/* Canon's LiveView view (what INFO cycles on the camera, LV_OVERLAYS_MODE in
+ * consts.h). ML draws overlays only in the clean view 3. Canon's INFO handler
+ * does nothing in the emulated LiveView, so the emulator keeps the view here:
+ * starts clean, INFO in LiveView (ML menu closed) cycles 0..3 */
+static uint32_t qp_view = 3;
+
 static void qpanel_task(void *unused)
 {
     while (!ml_started) msleep(200);
     qprintf("[QPANEL] button panel input ready\n");
     TASK_LOOP
     {
+        if (lv && LV_OVERLAYS_MODE != qp_view)
+            LV_OVERLAYS_MODE = qp_view;
         uint32_t v = *(volatile uint32_t *)REG_HOST_INPUT;
         if (v == 0xFFFFFFFF)
         {
@@ -37,7 +47,15 @@ static void qpanel_task(void *unused)
         int code = v & 0xFFFF, arg = v >> 16;
         if (code == PANEL_ML_MENU_OPEN)       gui_open_menu();
         else if (code == PANEL_ML_MENU_CLOSE) gui_stop_menu();
-        else                                  GUI_PostButton(code, arg);
+        else
+        {
+            if (code == BGMT_INFO && lv && !gui_menu_shown())
+            {
+                qp_view = (qp_view + 1) & 3;
+                qprintf("[QPANEL] LiveView view %d%s\n", qp_view, qp_view == 3 ? " (clean: ML overlays)" : "");
+            }
+            GUI_PostButton(code, arg);
+        }
         qprintf("[QPANEL] posted 0x%x arg %d\n", code, arg);
     }
 }

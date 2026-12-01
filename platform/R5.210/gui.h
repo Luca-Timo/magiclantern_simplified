@@ -31,6 +31,9 @@
 #define BGMT_UNPRESS_ZOOM_IN         0x1D
 
 #define BGMT_UNPRESS_UDLR            0x76
+/* joystick (multi-controller) pressed in: 0x7F, released with UNPRESS_UDLR
+ * (MPU switch map, README). Acts as SET in ML's menu, like in Canon's menus. */
+#define BGMT_JOY_CENTER              0x7F
 #define BGMT_PRESS_UP                0x77
 #define BGMT_PRESS_UP_RIGHT          0x78
 #define BGMT_PRESS_UP_LEFT           0x79

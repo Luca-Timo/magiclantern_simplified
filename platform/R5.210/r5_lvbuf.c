@@ -373,9 +373,90 @@ int r5_lv_fast(void)
 #endif
 }
 
+#ifdef CONFIG_QEMU
+/*
+ * Emulator builds: LiveView isn't emulated, so ML's overlays get a synthetic
+ * test image instead of Canon's frame (1024x682 UYVY, 4 bands top to bottom):
+ *  1. luma ramp black -> white (false colour bands, histogram, waveform ramp)
+ *  2. 75 % colour bars: white yellow cyan green magenta red blue black (vectorscope)
+ *  3. left: fine black/white lines and checkerboard (focus peaking dots),
+ *     right: soft gradient (no peaking)
+ *  4. pure white | light grey 235 | near black 5 (zebras: over / under),
+ *     with a white bar moving across (shows the overlay refresh rate)
+ */
+static uint32_t lv_test_frame;
+static uint32_t uyvy(int y0, int y1, int u, int v) { return u | (y0 << 8) | (v << 16) | (y1 << 24); }
+
+static void lv_test_pattern(uint32_t *buf)
+{
+    static const uint8_t bars[8][3] = {     /* Y, U, V (BT.601, 75 %) */
+        {180, 128, 128}, {162,  44, 142}, {131, 156,  44}, {112,  72,  58},
+        { 84, 184, 198}, { 65, 100, 212}, { 35, 212, 114}, { 16, 128, 128},
+    };
+    int bar_x = (lv_test_frame * 24) % R5_LV_W;
+    for (int y = 0; y < R5_LV_H; y++)
+    {
+        uint32_t *row = buf + y * (R5_LV_W / 2);
+        int band = y * 4 / R5_LV_H;
+        for (int x = 0; x < R5_LV_W; x += 2)
+        {
+            uint32_t w;
+            if (band == 0)
+            {
+                int l = x * 255 / (R5_LV_W - 1);
+                w = uyvy(l, l, 128, 128);
+            }
+            else if (band == 1)
+            {
+                const uint8_t *b = bars[x * 8 / R5_LV_W];
+                w = uyvy(b[0], b[0], b[1], b[2]);
+            }
+            else if (band == 2)
+            {
+                if (x < R5_LV_W / 2)
+                {
+                    int lines = (x / 4) & 1;                    /* 4 px vertical lines */
+                    int check = ((x / 16) + (y / 16)) & 1;      /* 16 px checkerboard */
+                    int on = (y % 64 < 32) ? lines : check;
+                    w = on ? uyvy(235, 235, 128, 128) : uyvy(16, 16, 128, 128);
+                }
+                else
+                {
+                    int l = 60 + (x - R5_LV_W / 2) * 120 / (R5_LV_W / 2);
+                    w = uyvy(l, l, 128, 128);
+                }
+            }
+            else
+            {
+                int l = x < R5_LV_W / 3 ? 255 : x < R5_LV_W * 2 / 3 ? 235 : 5;
+                if (x >= bar_x && x < bar_x + 16) l = 255;
+                w = uyvy(l, l, 128, 128);
+            }
+            row[x / 2] = w;
+        }
+    }
+    lv_test_frame++;
+}
+#endif
+
 /* 8-bit UYVY copy of the current LV frame, or NULL if not available */
 void *r5_lv_yuv422()
 {
+#ifdef CONFIG_QEMU
+    if (!lv_buf) lv_buf = malloc(R5_LV_W * R5_LV_H * 2);
+    if (!lv_buf) return NULL;
+    int now_ms = get_ms_clock();
+    if (!lv_buf_valid || now_ms - lv_last_ms >= 200)
+    {
+        lv_test_pattern(lv_buf);
+        lv_buf_valid = 1;
+        lv_last_ms = now_ms;
+        r5_lv_copies++;
+        r5_lv_frame_us = get_us_clock();
+        r5_lv_buf_ptr = lv_buf;
+    }
+    return lv_buf;
+#endif
     /* while focusing, Canon's AF uses the bus heavily: keep the last frame */
     if (lv_buf_valid && get_halfshutter_pressed())
         return lv_buf;

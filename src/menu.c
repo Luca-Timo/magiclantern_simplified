@@ -5420,7 +5420,8 @@ handle_ml_menu_keys(struct event * event)
     case BGMT_UNPRESS_SET:
         return 0; // block Canon menu redraws
 
-#if defined(CONFIG_7D)
+#if defined(CONFIG_7D) || defined(CONFIG_R5)
+    /* joystick press = SET (R5: as in Canon's menus) */
     case BGMT_JOY_CENTER:
 #endif
     case BGMT_PRESS_SET:
