@@ -307,8 +307,7 @@ static void log_ctx(const char *when)
          when, n, w[0], w[1], nc, wc[0], wc[1]);
 }
 
-typedef int (*xcm_make_context_t)(void *pXCM);
-#define XCM_MakeContext ((xcm_make_context_t)0xe0179b4b)   /* 2.1.0, called by VMIX before XimrExe */
+extern int XCM_MakeContext(void *pXCM);
 
 static void test_layer()
 {
@@ -323,6 +322,10 @@ static void test_layer()
     int r = r5_layer_attach(2);
     QCHECK("r5_layer_attach(2)", r == 0);
     QCHECK("XCM slot 2 = our MARV", XCM_GetSourceSurface(_pXCM, 2) == r5_own_marv);
+    {
+        int w[4];
+        QCHECK("our layer in Ximr context right after attach", ctx_find(r5_layer_state[4], w) > 0);
+    }
     log_masks("after attach");
     log_ctx("after attach");
     extern struct semaphore *winsys_sem;

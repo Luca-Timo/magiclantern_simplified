@@ -198,7 +198,7 @@ THUMB_FN(0xe01a9b0c, XimrExe);                              // 2.1.0: VMIX loop 
  * pointer to layer 0, which is more reliable.
  */
 THUMB_FN(0xe017a000, XCM_GetSourceSurface)                  // 2.1.0: "XCM_GetSourceSurface"
-//THUMB_FN(0xe017712e, XCM_MakeContext)                     // by debug message. Not used in code, left for reference below.
+THUMB_FN(0xe0179b4a, XCM_MakeContext)                       // 2.1.0: "XCM_MakeContext Illegal handle"; VMIX calls it before XimrExe; builds the Ximr contexts from the source slots
 DATA_PTR(  0x1508f0, _pXCM);                                // 2.1.0: r0 to XCM_MakeContext(0xe0179b4a) from VMIX
 
 /**

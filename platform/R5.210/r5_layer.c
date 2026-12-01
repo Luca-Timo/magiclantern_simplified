@@ -31,6 +31,7 @@ extern uint32_t XCM_SetSourceArea(void *pXCM, uint32_t layer, uint16_t x, uint16
 extern uint32_t XCM_SetLayerOffset(void *pXCM, uint32_t layer, uint16_t x, uint16_t y);
 extern uint32_t XOC_SetLayerEnable(int p1, int p2, uint32_t layer, int enable);
 extern int XimrExe(void *);
+extern int XCM_MakeContext(void *pXCM);
 extern struct semaphore *winsys_sem;
 
 #define R5_SLOT_BASE   0x1700           /* XCM source slots: +0x1700 + 0x24 * n */
@@ -167,6 +168,9 @@ int r5_layer_attach(int slot)
     XCM_SetSourceArea(_pXCM, slot, x, y, w, h);
     XCM_SetLayerOffset(_pXCM, slot, 0, 0);
     XOC_SetLayerEnable(0, 0, slot, 1);
+    /* SetSourceSurface only fills the slot table; the Ximr context gets the
+     * layer when it is rebuilt (emulator: not in it before, in it after) */
+    XCM_MakeContext(_pXCM);
     r5_layer_state[7] = XimrExe((void *)XIMR_CONTEXT);
     give_semaphore(winsys_sem);
     r5_layer_state[0] = 2;
@@ -199,6 +203,7 @@ int r5_layer_detach(int slot)
     r5_layer_use(0);
     take_semaphore(winsys_sem, 0);
     XOC_SetLayerEnable(0, 0, slot, 0);
+    XCM_MakeContext(_pXCM);
     r5_layer_state[7] = XimrExe((void *)XIMR_CONTEXT);
     give_semaphore(winsys_sem);
     r5_layer_state[0] = 1;
