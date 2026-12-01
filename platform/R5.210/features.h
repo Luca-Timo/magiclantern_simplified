@@ -42,4 +42,6 @@
 #define FEATURE_WAVEFORM
 #define FEATURE_VECTORSCOPE
 #define FEATURE_FALSE_COLOR
+// dots mode only (no display filters on DIGIC X); reads ML's LV copy (r5_lvbuf.c)
+#define FEATURE_FOCUS_PEAK
 #define FEATURE_SCREENSHOT

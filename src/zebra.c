@@ -1767,7 +1767,12 @@ draw_zebra_and_focus( int Z, int F )
         }
         dirty_pixels_num = 0;
         
+        #ifdef CONFIG_LV_YUV_FROM_IBUS
+        // R5: no fixed LV buffer; ML's own copy of the frame (same as zebras)
+        uint32_t vram = (uint32_t)get_yuv422_vram()->vram;
+        #else
         uint32_t vram = (uint32_t)CACHEABLE(YUV422_LV_BUFFER_DISPLAY_ADDR);
+        #endif
         if (!vram) return 0;
         
         int off = get_y_skip_offset_for_overlays();
@@ -1867,6 +1872,11 @@ draw_zebra_and_focus( int Z, int F )
 
         thr_delta = thr - prev_thr;
         prev_thr = thr;
+
+        #ifdef FEATURE_VRAM_RGBA
+        // peaking dots go straight into the indexed buffer: have it converted
+        ml_refresh_display_needed = 1;
+        #endif
 
         if (n_over > MAX_DIRTY_PIXELS)
             return thr_delta;
