@@ -175,6 +175,9 @@ int r5_lv_cache_bad, r5_lv_cache_ok;
 #define R5_LV_CACHE_MAX_BAD 3
 #endif
 
+/* when the frame of the current copy was taken (latency measurement, bmp.c) */
+uint32_t r5_lv_frame_us;
+
 /* tearing diagnostics: copies that ended later than Canon's buffer reuse time */
 int r5_lv_torn, r5_lv_unsynced;
 uint32_t r5_lv_sync_us;
@@ -205,6 +208,7 @@ static int copy_frame()
         spin_us(150);
     }
     int t_pub = get_us_clock();
+    r5_lv_frame_us = t_pub;
     r5_lv_sync_us = t_pub - t_wait;
     if (!ibus && wait_us)
     {

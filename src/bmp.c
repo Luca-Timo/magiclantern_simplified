@@ -313,6 +313,12 @@ static uint32_t *dx_canon_layer_origin(struct MARV *marv)
         + (CANON_GUI_X0 + BMP_W_MINUS);
 }
 
+/* what the last refresh wrote into ML's own layer (indexed): only changed
+ * pixels are rewritten. A full pass every 16th refresh, and after the layer
+ * was cleared, keeps it honest. */
+static uint8_t *dx_shadow;
+static int dx_shadow_valid;
+
 static void FAST dx_refresh_from_indexed(void)
 {
     struct MARV *marv = rgb_vram_info;      // read once: compositor_layer_setup() may switch it
@@ -320,10 +326,36 @@ static void FAST dx_refresh_from_indexed(void)
 
     if (marv == pNewLayer)
     {
+        static int nref;
         uint32_t *d = (uint32_t *)marv->bitmap_data;
-        for (size_t n = 0; n < BMP_VRAM_SIZE; n++)
+        if (!dx_shadow) dx_shadow = malloc(BMP_VRAM_SIZE);
+        if (!dx_shadow || !dx_shadow_valid || (++nref & 15) == 0 || ((uint32_t)b & 3))
         {
-            *d++ = indexed2rgb(*b++);
+            for (size_t n = 0; n < BMP_VRAM_SIZE; n++)
+            {
+                *d++ = indexed2rgb(*b++);
+            }
+            if (dx_shadow)
+            {
+                memcpy(dx_shadow, bmp_vram_indexed, BMP_VRAM_SIZE);
+                dx_shadow_valid = 1;
+            }
+            return;
+        }
+        const uint32_t *b4 = (const uint32_t *)b;
+        uint32_t *s4 = (uint32_t *)dx_shadow;
+        for (size_t n = 0; n < BMP_VRAM_SIZE / 4; n++)
+        {
+            uint32_t v = b4[n];
+            if (v != s4[n])
+            {
+                s4[n] = v;
+                uint32_t *q = d + 4 * n;
+                q[0] = indexed2rgb(v & 0xff);
+                q[1] = indexed2rgb((v >> 8) & 0xff);
+                q[2] = indexed2rgb((v >> 16) & 0xff);
+                q[3] = indexed2rgb(v >> 24);
+            }
         }
         return;
     }
@@ -482,6 +514,7 @@ void rgba_buffer_clear()
     if (marv == pNewLayer)
     {
         bzero32(marv->bitmap_data, BMP_VRAM_SIZE*4);
+        dx_shadow_valid = 0;
     }
     else
     {
@@ -645,8 +678,24 @@ static void hide_canon_under_menu(void)
 }
 #endif
 
+#ifdef CONFIG_LV_YUV_FROM_IBUS
+/* wakes the refresh task right away (overlays), instead of its 50 ms poll */
+static struct semaphore *refresh_wake;
+void ml_refresh_display_now(void)
+{
+    ml_refresh_display_needed = 1;
+    if (refresh_wake) give_semaphore(refresh_wake);
+}
+/* overlay latency: from ML grabbing the LV frame (r5_lvbuf.c) to the refresh
+ * that hands the overlay drawn from it to the display (us, last / max) */
+uint32_t r5_ovl_frame_us, r5_ovl_latency_us, r5_ovl_latency_max;
+#endif
+
 void refresh_yuv_from_rgb_task(void *unused)
 {
+    #ifdef CONFIG_LV_YUV_FROM_IBUS
+    refresh_wake = create_named_semaphore("refresh_wake", 0);
+    #endif
     #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(CONFIG_COMPOSITOR_LATE_SETUP)
     DryosDebugMsg(0, 15, "Canon layer: 0x%08x", rgb_vram_info);
     // Try to initialize our layer.
@@ -676,13 +725,25 @@ void refresh_yuv_from_rgb_task(void *unused)
         {
             #ifdef CONFIG_LV_YUV_FROM_IBUS
             int _t8 = get_us_clock();
+            uint32_t frame_us = r5_ovl_frame_us;
+            r5_ovl_frame_us = 0;
             refresh_yuv_from_rgb();
             uint32_t _d = get_us_clock() - _t8; lv_prof_last[8] = _d; if (_d > lv_prof_max[8]) lv_prof_max[8] = _d;
+            if (frame_us)
+            {
+                uint32_t lat = get_us_clock() - frame_us;
+                r5_ovl_latency_us = lat;
+                if (lat > r5_ovl_latency_max) r5_ovl_latency_max = lat;
+            }
             #else
             refresh_yuv_from_rgb();
             #endif
         }
+        #ifdef CONFIG_LV_YUV_FROM_IBUS
+        take_semaphore(refresh_wake, 50);   // overlays wake it at once; else max 20 fps
+        #else
         msleep(50); // max 20 fps refresh
+        #endif
     }
 }
 

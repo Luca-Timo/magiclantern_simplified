@@ -102,8 +102,17 @@ void draw_false_downsampled( void )
     /* false colour writes the indexed buffer directly: have it converted to
      * RGBA, like zebras and peaking (R5: without this, it only reached the
      * screen when something else asked for a refresh - stalls of 1-2 s) */
+    #ifdef CONFIG_LV_YUV_FROM_IBUS
+    /* R5: refresh now (not at the next 50 ms poll), and tell the refresh
+     * which LV frame this overlay belongs to (latency measurement) */
+    extern uint32_t r5_lv_frame_us, r5_ovl_frame_us;
+    extern void ml_refresh_display_now(void);
+    r5_ovl_frame_us = r5_lv_frame_us;
+    ml_refresh_display_now();
+    #else
     extern uint32_t ml_refresh_display_needed;
     ml_refresh_display_needed = 1;
+    #endif
     #endif
 }
 

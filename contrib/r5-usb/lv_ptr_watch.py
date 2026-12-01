@@ -21,7 +21,7 @@ SLOTS = [(0x130, 't0'), (0x140, 't1'), (0x120, 't2'), (0x150, 't3'), (0x160, 't4
 
 def main():
     secs = float(sys.argv[1]) if len(sys.argv) > 1 else 40
-    s = syms(os.environ.get('SYM', os.path.join(WORK, 'dist', 'R5_210_dx_v35', 'magiclantern.sym')))
+    s = syms(os.environ.get('SYM', os.path.join(WORK, 'dist', 'R5_210_dx_v36', 'magiclantern.sym')))
     p = PTP()
     p.open()
     for code in (0x9114, 0x9115):
@@ -56,6 +56,10 @@ def main():
                         print(f"        loop {passes - prev['passes']:3d} passes/s, max ms: pass {mx[0] / 1000:6.1f}  vsync {mx[1] / 1000:5.1f}  "
                               f"falsecol {mx[2] / 1000:5.1f}  zebra {mx[3] / 1000:5.1f}  lens top {mx[4] / 1000:6.1f}  "
                               f"lens bot {mx[5] / 1000:6.1f}  spot {mx[7] / 1000:5.1f}  | bmp refresh {mx[8] / 1000:5.1f}  hide {mx[9] / 1000:5.1f}", flush=True)
+                    if 'r5_ovl_latency_max' in s:      # v36+: frame grab -> overlay handed to the display
+                        lat, latmax = w32(s['r5_ovl_latency_us']), w32(s['r5_ovl_latency_max'])
+                        print(f"        overlay latency: last {lat / 1000:5.1f} ms, max {latmax / 1000:5.1f} ms (grab of the LV frame -> refresh done)", flush=True)
+                        p.op_data(OC_CHDK, (3,), struct.pack('<III', 0xe0004b7c | 1, s['r5_ovl_latency_max'], 0))
                     v['passes'] = passes
                     for i in range(10):                 # reset the maxima (ROM store gadget)
                         if i != 6 and mx[i]:
