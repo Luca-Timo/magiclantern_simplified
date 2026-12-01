@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read ML's indexed overlay buffer and the zebra 'mirror' over USB.
 
-  python3 tools/bmp_peek.py [SYM]       (default dist/R5_210_dx_v19/magiclantern.sym)
+  python3 tools/bmp_peek.py [SYM]       (default dist/R5_210_dx_v28/magiclantern.sym)
 
 Calls bmp_vram_real() and get_bvram_mirror() on the camera (CHDK CallFunction),
 reads rows of the 720x480 ML screen from both (R5: pitch 2048) and prints which
@@ -21,7 +21,7 @@ PITCH, W, H = int(os.environ.get("PITCH", "960")), 720, 480   # BMPPITCH: 960 wi
 
 
 def main():
-    s = syms(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v19', 'magiclantern.sym'))
+    s = syms(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v28', 'magiclantern.sym'))
     p = PTP()
     p.open()
     for code in (0x9114, 0x9115):

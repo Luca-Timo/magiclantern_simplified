@@ -28,6 +28,10 @@
 #define CONFIG_COMPOSITOR_PLATFORM_MEMORY
 #define R5_LAYER_IN_CANON_CH2       1
 
+/** Hide Canon's GUI layers (XCM slots 0, 1) while ML's menu is shown in our own
+ *  layer (bmp.c); XOC_HANDLE_00 = VMIX's XOC handle [disp 0][xoc 0] (consts.h) */
+#define CONFIG_COMPOSITOR_HIDE_CANON_UNDER_MENU
+
 /** EDMAC mem2mem (src/edmac-memcpy-dx.c), used by r5_lvbuf.c to copy the LV
  *  frame from DRAM Ch3; falls back to the CPU window copy on any error */
 #define CONFIG_EDMAC_MEMCPY_DX

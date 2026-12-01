@@ -257,3 +257,46 @@ void *compositor_platform_layer_memory(uint32_t size, uint64_t *ibus)
 #endif
 }
 #endif
+
+#if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(CONFIG_COMPOSITOR_HIDE_CANON_UNDER_MENU)
+/* Overlay > Hide Canon LV info: bmp.c switches Canon's GUI layers off while ML's
+ * LV overlays are shown (LiveView idle only). Saved in the config. */
+#include "menu.h"
+#include "config.h"
+
+extern int hide_canon_lv_info;
+static CONFIG_INT("lv.hide.canon.info", hide_canon_cfg, 1);
+
+static MENU_SELECT_FUNC(hide_canon_toggle)
+{
+    hide_canon_cfg = !hide_canon_cfg;
+    hide_canon_lv_info = hide_canon_cfg;
+}
+
+static struct menu_entry hide_canon_menu[] = {
+    {
+        .name   = "Hide Canon LV info",
+        .priv   = &hide_canon_cfg,
+        .max    = 1,
+        .select = hide_canon_toggle,
+        .help   = "While ML overlays are on in LiveView, hide Canon's info layer",
+        .help2  = "(shutter, ISO, grid). Canon menus / Q always show. Rear LCD only.",
+    },
+};
+
+static void hide_canon_init()
+{
+    menu_add("Overlay", hide_canon_menu, COUNT(hide_canon_menu));
+}
+INIT_FUNC("hide_canon_lv", hide_canon_init);
+
+/* the saved setting is known only after ML loaded its config */
+static void hide_canon_sync(void *unused)
+{
+    extern int ml_started;
+    while (!ml_started) msleep(50);
+    hide_canon_lv_info = hide_canon_cfg;
+}
+TASK_CREATE("hide_canon_sync", hide_canon_sync, 0, 0x1e, 0x400);
+#endif
+

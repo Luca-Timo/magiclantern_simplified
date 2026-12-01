@@ -19,6 +19,8 @@
 #include "propvalues.h"
 #include "exmem.h"
 #include "edmac-memcpy.h"
+#include "menu.h"
+#include "config.h"
 
 #ifdef CONFIG_LV_YUV_FROM_IBUS
 
@@ -29,13 +31,23 @@
 #define R5_LV_H           682
 #define R5_LV_MIN_MS      200     /* a copy takes ~110 ms (device memory reads): keep the CPU free */
 
+/* refresh interval: 3x the last copy time (bus busy at most ~1/3 of the
+ * time, like v25-v28), at least 60 ms, at most R5_LV_MIN_MS */
+#define R5_LV_DUTY_MS() MAX(60, MIN(R5_LV_MIN_MS, (int)(r5_lv_last_us * 3 / 1000)))
+
 static uint32_t *lv_buf;            /* 8-bit UYVY, R5_LV_W * R5_LV_H * 2 bytes */
 static int lv_buf_valid;
 static int lv_last_ms;
 static struct semaphore *lv_sem;
 
+/* read every second line of Canon's frame (half the Ch3 bus load, ~2x faster) */
+static CONFIG_INT("lv.copy.half", lv_copy_half, 1);
+
 int r5_lv_copies, r5_lv_errors;     /* counters, for the Debug menu / USB */
 uint32_t r5_lv_last_ibus, r5_lv_last_us;
+/* why copies failed: 0 no struct, 1 address 0 (fallback used if any), 2 not
+ * DRAM Ch3, 3 size, 4 window too small, 5 window busy */
+uint32_t r5_lv_err_why[6];
 
 #ifdef CONFIG_EDMAC_MEMCPY_DX
 /*
@@ -49,6 +61,39 @@ uint32_t r5_lv_last_ibus, r5_lv_last_us;
 static struct ibus_buf raw_buf;
 int r5_lv_dma_copies, r5_lv_dma_errors, r5_lv_dma_off;
 uint32_t r5_lv_dma_us;
+
+/* off by default since v21: v20 froze the camera after a few EDMAC copies */
+static CONFIG_INT("lv.copy.edmac", lv_copy_edmac, 0);
+
+static MENU_UPDATE_FUNC(lv_edmac_update)
+{
+    MENU_SET_WARNING(MENU_WARN_INFO, "EDMAC copies %d, errors %d%s, last %d us. Off = CPU copy (slow, safe).",
+                     r5_lv_dma_copies, r5_lv_dma_errors, r5_lv_dma_off ? " (disabled)" : "", r5_lv_dma_us);
+}
+
+static struct menu_entry lv_edmac_menu[] = {
+    {
+        .name   = "LV copy: half lines",
+        .priv   = &lv_copy_half,
+        .max    = 1,
+        .help   = "Overlays read every second line of the LiveView image (faster,",
+        .help2  = "less memory bus load). Off = all lines (sharper focus peaking).",
+    },
+    {
+        .name   = "LV copy via EDMAC",
+        .priv   = &lv_copy_edmac,
+        .max    = 1,
+        .update = lv_edmac_update,
+        .help   = "Experimental: copy the LiveView frame with EDMAC (fast overlays).",
+        .help2  = "v20 froze the camera with this on. Test only, off after reboot if it hangs.",
+    },
+};
+
+static void lv_edmac_menu_init()
+{
+    menu_add("Debug", lv_edmac_menu, COUNT(lv_edmac_menu));
+}
+INIT_FUNC("lv_edmac_menu", lv_edmac_menu_init);
 #endif
 
 static void r5_lvbuf_init()
@@ -76,22 +121,74 @@ static inline void convert_row(volatile uint32_t *src, uint32_t *dst, int words)
     }
 }
 
+/* wait without touching memory (no bus traffic), unlike msleep's 10 ms tick */
+static void spin_us(int us)
+{
+    int t0 = (int)get_us_clock();
+    while ((int)get_us_clock() - t0 < us)
+        asm volatile ("nop; nop; nop; nop");
+}
+
+/* burst-read words (multiple of 4) of device memory into cached RAM: one
+ * ldm = one 16-byte bus transaction instead of 4 single-word reads */
+static void read_burst(volatile uint32_t *src, uint32_t *dst, int words)
+{
+    asm volatile(
+        "1: ldmia %0!, {r2, r3, r4, r5}\n"
+        "   stmia %1!, {r2, r3, r4, r5}\n"
+        "   subs  %2, %2, #4\n"
+        "   bne   1b\n"
+        : "+r"(src), "+r"(dst), "+r"(words) :: "r2", "r3", "r4", "r5", "memory", "cc");
+}
+
+/* tearing diagnostics: copies that ended later than Canon's buffer reuse time */
+int r5_lv_torn, r5_lv_unsynced;
+uint32_t r5_lv_sync_us;
+
 static int copy_frame()
 {
+    static uint64_t last_good;
     uint32_t d = MEM(R5_DISP_IMG_PTR);
-    if (!d) return 0;
-    uint64_t ibus = *(volatile uint64_t *)(d + 0x130);
+    if (!d) { r5_lv_err_why[0]++; return 0; }
+    /* Canon triple-buffers and switches every ~37 ms (3:00000000 in between);
+     * a buffer is rewritten ~2 frames after it was shown. Wait for the next
+     * switch, so the copy starts with the whole ~74 ms before reuse (v28 started
+     * at a random moment: copies of 60-80 ms tore on fast movement) */
+    volatile uint64_t *cur = (volatile uint64_t *)(d + 0x130);
+    uint64_t was = *cur, ibus = 0;
+    int t_wait = get_us_clock();
+    while ((int)get_us_clock() - t_wait < 45000)
+    {
+        uint64_t v = *cur;
+        if (IBUS_LO(v) && v != was) { ibus = v; break; }
+        if (!IBUS_LO(v)) was = 0;           /* switching: the next valid one is new */
+        spin_us(150);
+    }
+    int t_pub = get_us_clock();
+    r5_lv_sync_us = t_pub - t_wait;
+    if (!ibus)
+    {
+        r5_lv_unsynced++;
+        ibus = *cur;
+    }
+    if (!IBUS_LO(ibus))
+    {
+        r5_lv_err_why[1]++;
+        if (!last_good) return 0;
+        ibus = last_good;
+    }
     uint32_t w = MEM(d + 0x1dc), h = MEM(d + 0x1e0);
-    if (IBUS_DRAM_CH(ibus) != 3 || w != R5_LV_W || h != R5_LV_H)
-        return 0;
+    if (IBUS_DRAM_CH(ibus) != 3) { r5_lv_err_why[2]++; return 0; }
+    if (w != R5_LV_W || h != R5_LV_H) { r5_lv_err_why[3]++; return 0; }
+    last_good = ibus;
 
     uint32_t row_bytes = R5_LV_W * 5 / 2;          /* 2560, a multiple of 20 */
     uint32_t bytes = row_bytes * R5_LV_H;
     if ((IBUS_LO(ibus) & 0xFFFFF) + bytes > dynwin_size(R5_LV_WIN))
-        return 0;
+        { r5_lv_err_why[4]++; return 0; }
 
 #ifdef CONFIG_EDMAC_MEMCPY_DX
-    if (!r5_lv_dma_off)
+    if (lv_copy_edmac && !r5_lv_dma_off)
     {
         if (!raw_buf.cpu && exmem_ibus_alloc(&raw_buf, bytes, 0x100, -1, IBUS_BUF_LONG_LIVED))
         {
@@ -135,6 +232,7 @@ static int copy_frame()
     uint32_t saved = *dynwin_reg(R5_LV_WIN, 0);
     if (saved != R5_LV_WIN_PARKED)
     {
+        r5_lv_err_why[5]++;
         /* somebody else uses the window: leave it alone */
         return 0;
     }
@@ -145,21 +243,39 @@ static int copy_frame()
     uint32_t *dst = lv_buf;
     for (int y = 0; y < R5_LV_H; y++)
     {
-        convert_row(src, dst, row_bytes / 4);
+        if (lv_copy_half && (y & 1))
+        {
+            /* half lines: repeat the line above, read nothing */
+            memcpy(dst, dst - R5_LV_W / 2, R5_LV_W * 2);
+        }
+        else
+        {
+            static uint32_t row[R5_LV_W * 5 / 8];
+            read_burst(src, row, row_bytes / 4);
+            convert_row(row, dst, row_bytes / 4);
+        }
         src += row_bytes / 4;
         dst += R5_LV_W / 2;
+        /* give the bus back now and then: a 100 ms burst of uncached Ch3 reads
+         * froze LiveView when AF-ON was pressed (camera, v24) */
+        if ((y & 31) == 31) spin_us(300);   /* no memory reads: the bus is free (msleep(1) = 10 ms tick) */
     }
     *dynwin_reg(R5_LV_WIN, 0) = saved;
     asm volatile ("dsb sy" ::: "memory");
 
     r5_lv_last_us = get_us_clock() - t0;
     r5_lv_last_ibus = IBUS_LO(ibus);
+    if ((int)get_us_clock() - t_pub > 70000) r5_lv_torn++;
     return 1;
 }
 
 /* 8-bit UYVY copy of the current LV frame, or NULL if not available */
 void *r5_lv_yuv422()
 {
+    /* while focusing, Canon's AF uses the bus heavily: keep the last frame */
+    if (lv_buf_valid && get_halfshutter_pressed())
+        return lv_buf;
+
     if (!lv || !lv_sem)
         return NULL;
 
@@ -175,9 +291,10 @@ void *r5_lv_yuv422()
     int now = get_ms_clock();
 #ifdef CONFIG_EDMAC_MEMCPY_DX
     /* EDMAC + conversion from RAM is much cheaper: refresh more often */
-    int min_ms = (r5_lv_dma_copies && !r5_lv_dma_off) ? 40 : R5_LV_MIN_MS;
+    int min_ms = (lv_copy_edmac && r5_lv_dma_copies && !r5_lv_dma_off) ? 40 :
+                 R5_LV_DUTY_MS();
 #else
-    int min_ms = R5_LV_MIN_MS;
+    int min_ms = R5_LV_DUTY_MS();
 #endif
     if (!lv_buf_valid || now - lv_last_ms >= min_ms)
     {
@@ -189,6 +306,7 @@ void *r5_lv_yuv422()
         else
         {
             r5_lv_errors++;
+            now = lv_last_ms;       /* failed: try again at the next call */
         }
         lv_last_ms = now;
     }

@@ -20,13 +20,15 @@
   python3 tools/layer_test.py enable [2|3]   switch slot 2 on in every existing XOC handle
   python3 tools/layer_test.py pixels         read only: is our red test bar still in the layer
                                              memory? (Canon may overwrite the Ch2 lower half)
+  python3 tools/layer_test.py canon off|on   hide / show Canon's GUI layers (XCM slots 0, 1)
+                                             with Canon's XOC layer switch (live test)
   python3 tools/layer_test.py ctx            read only: is our layer (by bus address) in the
                                              Ximr render context right now? Run once in the
                                              ML menu and once in LiveView, compare
 
 Nothing is kept across a reboot: if the camera shows Err 70 or hangs, pull the
 battery and it boots normally. Run one step at a time and look at the screen.
-SYM: env SYM=... (default dist/R5_210_dx_v19/magiclantern.sym)
+SYM: env SYM=... (default dist/R5_210_dx_v28/magiclantern.sym)
 """
 import os, struct, sys, time
 HERE = os.path.dirname(__file__)
@@ -46,7 +48,7 @@ def main():
     a = sys.argv[1:]
     if not a:
         sys.exit(__doc__)
-    s = syms(os.environ.get('SYM', os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v19', 'magiclantern.sym')))
+    s = syms(os.environ.get('SYM', os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v28', 'magiclantern.sym')))
     p = PTP()
     p.open()
     for code in (0x9114, 0x9115):
@@ -114,7 +116,7 @@ def main():
         return h
 
     cmd = a[0]
-    slot = int(a[1]) if len(a) > 1 else 2
+    slot = int(a[1]) if len(a) > 1 and a[1].isdigit() else 2
     if cmd == 'probe':
         print("XCM source slots:")
         slots()
@@ -199,10 +201,23 @@ def main():
             red += sum(1 for i in range(0, len(row), 4) if struct.unpack_from('<I', row, i)[0] == 0x80ff0000)
         print(f"layer bitmap {bm:#x}: {red} of {12 * 160} test-bar pixels still red"
               + ("  -> overwritten by someone else!" if red < 12 * 160 else "  -> intact"))
+    elif cmd == 'canon':
+        on = 1 if (len(a) > 1 and a[1] == 'on') else 0
+        xoc()
+        for slot in (0, 1):
+            call('XOC_SetLayerEnable', 0, 0, slot, on)
+        print("after:")
+        xoc()
+        print("-> Canon's GUI " + ("visible again" if on else "hidden?") + " (Canon may switch it back: watch it)")
     elif cmd == 'ctx':
         xcm = w32(XCM_PTR)
         n_ctx = w32(xcm + 0xc)
-        st = struct.unpack('<12I', mem(s['r5_layer_state'], 48))
+        if 'r5_layer_state' in s:
+            st = struct.unpack('<12I', mem(s['r5_layer_state'], 48))
+        else:                            # v18+: automatic layer (compositor.c pNewLayer)
+            ours = w32(s['pNewLayer'])
+            st = [0, ours, 0, 0, w32(ours + 0x10) if ours else 0] + [0] * 7
+            print(f"pNewLayer {ours:#x}, in use: {w32(s['rgb_vram_info']) == ours if 'rgb_vram_info' in s else '?'}")
         canon = mem(w32(xcm + SLOT_BASE), 0x30)
         canon_lo = struct.unpack_from('<I', canon, 0x10)[0]
         print(f"XCM {xcm:#x}, {n_ctx} context(s); ours ibus lo {st[4]:#x}, Canon slot0 {canon_lo:#x}")

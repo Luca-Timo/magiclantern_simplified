@@ -97,6 +97,14 @@ void draw_false_downsampled( void )
             #undef MN
         }
     }
+
+    #ifdef FEATURE_VRAM_RGBA
+    /* false colour writes the indexed buffer directly: have it converted to
+     * RGBA, like zebras and peaking (R5: without this, it only reached the
+     * screen when something else asked for a refresh - stalls of 1-2 s) */
+    extern uint32_t ml_refresh_display_needed;
+    ml_refresh_display_needed = 1;
+    #endif
 }
 
 char* falsecolor_palette_name()

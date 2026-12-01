@@ -584,6 +584,67 @@ static void late_layer_guard_check(void)
 }
 #endif
 
+#if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(CONFIG_COMPOSITOR_HIDE_CANON_UNDER_MENU) && !defined(CONFIG_INSTALLER)
+/*
+ * While ML's menu is shown in our own layer, switch Canon's GUI layers
+ * (XCM slots 0, 1) off with Canon's per-layer XOC switch: Canon keeps
+ * redrawing its GUI below ML's menu, and every time ML repaints the menu
+ * (e.g. on a value change) it flashed through. Tested on the R5 over USB:
+ * Canon does not switch them back; LiveView stays visible. Only the slots
+ * we switched off are switched on again when the menu closes.
+ */
+extern uint32_t XOC_SetLayerEnable(int disp, int xoc, uint32_t layer, int enable);
+extern struct semaphore *winsys_sem;
+
+/* also while ML's LV overlays are shown (Overlay > Hide Canon LV info): in our
+ * own layer, Canon's info (shutter, ISO...) showed through ML's info bars.
+ * Only while LV is idle (zebra_should_run(): no Canon menu / Q / dialog), so
+ * Canon's own screens always come back. */
+int hide_canon_lv_info = 1;
+
+static void hide_canon_under_menu(void)
+{
+    static int hidden = 0;          /* bit n: we switched Canon's slot n off */
+    static int last_want = 0, since_ms = 0;
+    int want = rgb_vram_info == pNewLayer &&
+               (gui_menu_shown() || (hide_canon_lv_info && lv && zebra_should_run()));
+
+    /* debounce: LV is "not idle" for a moment on most button presses; only act
+     * once the wanted state has been stable, and show Canon's layers again at
+     * once (a Canon menu / dialog must never stay hidden) */
+    int now = get_ms_clock();
+    if (want != last_want) { last_want = want; since_ms = now; }
+    if (want && !hidden && now - since_ms < 300) return;
+
+    /* No winsys_sem here: v24 took it (waiting forever) on every switch and the
+     * GUI task (buttons, PTP) locked up once on the camera; the USB test that
+     * switched the layers without it was fine. XOC_SetLayerEnable only sets a
+     * bit and a dirty flag, Canon's next VMIX pass picks it up. */
+    if (want && !hidden)
+    {
+        uint32_t xoc = MEM(XOC_HANDLE_00);
+        uint32_t mask = xoc ? MEM(xoc + 4) : 0;
+        for (int slot = 0; slot < 2; slot++)
+        {
+            if (mask & (1 << slot))
+            {
+                XOC_SetLayerEnable(0, 0, slot, 0);
+                hidden |= 1 << slot;
+            }
+        }
+    }
+    else if (!want && hidden)
+    {
+        for (int slot = 0; slot < 2; slot++)
+        {
+            if (hidden & (1 << slot))
+                XOC_SetLayerEnable(0, 0, slot, 1);
+        }
+        hidden = 0;
+    }
+}
+#endif
+
 void refresh_yuv_from_rgb_task(void *unused)
 {
     #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(CONFIG_COMPOSITOR_LATE_SETUP)
@@ -598,12 +659,28 @@ void refresh_yuv_from_rgb_task(void *unused)
         late_layer_setup();
         late_layer_guard_check();
         #endif
+        #ifdef CONFIG_LV_YUV_FROM_IBUS
+        extern uint32_t lv_prof_last[10], lv_prof_max[10];
+        int _t9 = get_us_clock();
+        #endif
+        #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(CONFIG_COMPOSITOR_HIDE_CANON_UNDER_MENU) && !defined(CONFIG_INSTALLER)
+        hide_canon_under_menu();
+        #endif
         #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(CONFIG_INSTALLER)
         clear_on_screen_change();
         #endif
+        #ifdef CONFIG_LV_YUV_FROM_IBUS
+        { uint32_t _d = get_us_clock() - _t9; lv_prof_last[9] = _d; if (_d > lv_prof_max[9]) lv_prof_max[9] = _d; }
+        #endif
         if (ml_refresh_display_needed && !ml_shutdown_requested && DISPLAY_IS_ON)
         {
+            #ifdef CONFIG_LV_YUV_FROM_IBUS
+            int _t8 = get_us_clock();
             refresh_yuv_from_rgb();
+            uint32_t _d = get_us_clock() - _t8; lv_prof_last[8] = _d; if (_d > lv_prof_max[8]) lv_prof_max[8] = _d;
+            #else
+            refresh_yuv_from_rgb();
+            #endif
         }
         msleep(50); // max 20 fps refresh
     }

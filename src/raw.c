@@ -129,6 +129,10 @@ static int (*dual_iso_get_dr_improvement)() = MODULE_FUNCTION(dual_iso_get_dr_im
  * LiveView raw buffer address
  * To find it, call("lv_save_raw") and look for an EDMAC channel that becomes active (Debug menu)
  **/
+#if defined(CONFIG_DIGIC_X) && !defined(RAW_LV_SAVE_EVENTPROC)
+#define RAW_LV_SAVE_EVENTPROC "imgc_save_raw"     /* R8; R5: "lv_save_raw" */
+#endif
+
 #if !defined(RAW_LV_EDMAC_CHANNEL_ADDR) && defined(CONFIG_DIGIC_V)
 /* probably all new cameras use this address */
 #define RAW_LV_EDMAC_CHANNEL_ADDR 0xC0F26200
@@ -2544,7 +2548,9 @@ static void raw_lv_enable()
     //   imgc_set_raw_wp(n)  SAP tap point, 0 = HEAD (default); refused while
     //                       saving, so we leave it alone
     // There is no YUV/RAW selector (lv_set_mm) - R8 only writes Bayer data.
-    call("imgc_save_raw", 1);
+    // R5 2.1.0: LiveViewDrive::Mem1Path, enabled by the classic lv_save_raw
+    // (RAW_LV_SAVE_EVENTPROC in consts.h).
+    call(RAW_LV_SAVE_EVENTPROC, 1);
 #else
 #ifdef CONFIG_DIGIC_VIII
     // On D8, lv_save_raw saves as YUV by default.
@@ -2598,7 +2604,7 @@ static void raw_lv_disable()
 
 #ifndef CONFIG_EDMAC_RAW_SLURP
 #if defined(CONFIG_DIGIC_X)
-    call("imgc_save_raw", 0);
+    call(RAW_LV_SAVE_EVENTPROC, 0);
 #else
     call("lv_save_raw", 0);
 #endif

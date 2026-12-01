@@ -3725,6 +3725,12 @@ BMP_LOCK(
 }
 #endif
 
+/* height of ML's bottom LV info bar that histogram / waveform must stay above
+ * on 3:2 screens where os.off_169 is 0 (R5: about 34 px, from a screen grab) */
+#ifndef LV_BOTTOM_BAR_HEIGHT
+#define LV_BOTTOM_BAR_HEIGHT 0
+#endif
+
 int should_draw_bottom_graphs()
 {
     if (!lv) return 0;
@@ -3778,7 +3784,7 @@ void draw_histogram_and_waveform(int allow_play)
         else if (console_visible)
             BMP_LOCK( hist_draw_image( os.x_max - HIST_WIDTH - 5, os.y0 + 70); )
         else if (screen_layout == SCREENLAYOUT_3_2)
-            BMP_LOCK( hist_draw_image( os.x_max - HIST_WIDTH - 2,  os.y_max - (lv ? os.off_169 + 10 : 0) - hist_height - 1); )
+            BMP_LOCK( hist_draw_image( os.x_max - HIST_WIDTH - 2,  os.y_max - (lv ? os.off_169 + 10 + LV_BOTTOM_BAR_HEIGHT : 0) - hist_height - 1); )
         else
             BMP_LOCK( hist_draw_image( os.x_max - HIST_WIDTH - 5, os.y0 + 100); )
     }
@@ -3802,7 +3808,7 @@ void draw_histogram_and_waveform(int allow_play)
         else if (screen_layout == SCREENLAYOUT_3_2 && !WAVEFORM_FULLSCREEN)
         {
             if (WAVEFORM_FACTOR == 1)
-                BMP_LOCK( waveform_draw_image( os.x0 + 4, os.y_max - (lv ? os.off_169 : 0) - (gui_menu_shown() ? 25 : 0) - 54, 54); )
+                BMP_LOCK( waveform_draw_image( os.x0 + 4, os.y_max - (lv ? os.off_169 + LV_BOTTOM_BAR_HEIGHT : 0) - (gui_menu_shown() ? 25 : 0) - 54, 54); )
             else
                 BMP_LOCK( waveform_draw_image( os.x_max - WAVEFORM_WIDTH*WAVEFORM_FACTOR - 4, os.y0 + 100, WAVEFORM_HEIGHT*WAVEFORM_FACTOR ); );
         }
@@ -4065,6 +4071,18 @@ void update_lv_fps() // to be called every 10 seconds
 // Items which need a high FPS
 // Magic Zoom, Focus Peaking, zebra*, spotmeter*, false color*
 // * = not really high FPS, but still fluent
+#ifdef CONFIG_LV_YUV_FROM_IBUS
+/* R5: time of each step of the overlay loop, us (last / max since last read
+ * over USB, tools/lv_ptr_watch.py STATS=1): 0 loop pass, 1 _lv_vsync,
+ * 2 false color, 3 zebra/peaking, 4 lens display top, 5 lens display bottom,
+ * 6 passes counter, 7 spotmeter; bmp.c: 8 refresh_yuv_from_rgb, 9 hide/clear */
+uint32_t lv_prof_last[10], lv_prof_max[10];   /* 8, 9: bmp.c refresh task */
+#define LV_PROF(i, code) do { int _t = get_us_clock(); code; uint32_t _d = get_us_clock() - _t; \
+    lv_prof_last[i] = _d; if (_d > lv_prof_max[i]) lv_prof_max[i] = _d; } while (0)
+#else
+#define LV_PROF(i, code) do { code; } while (0)
+#endif
+
 static void
 livev_hipriority_task( void* unused )
 {
@@ -4082,6 +4100,10 @@ livev_hipriority_task( void* unused )
     {
         //~ vsync(&YUV422_LV_BUFFER_DISPLAY_ADDR);
         fps_ticks++;
+        #ifdef CONFIG_LV_YUV_FROM_IBUS
+        static int pass_t0;
+        { int _n = get_us_clock(); if (pass_t0) { uint32_t _d = _n - pass_t0; lv_prof_last[0] = _d; if (_d > lv_prof_max[0]) lv_prof_max[0] = _d; } pass_t0 = _n; lv_prof_last[6]++; }
+        #endif
 
         while (is_mvr_buffer_almost_full())
         {
@@ -4167,7 +4189,7 @@ livev_hipriority_task( void* unused )
 
         int mz = should_draw_zoom_overlay();
 
-        _lv_vsync(mz);
+        LV_PROF(1, _lv_vsync(mz));
         guess_fastrefresh_direction();
 
         #ifdef FEATURE_MAGIC_ZOOM
@@ -4199,19 +4221,24 @@ livev_hipriority_task( void* unused )
             #ifdef FEATURE_FALSE_COLOR
             if (falsecolor_draw)
             {
+                #ifdef CONFIG_LV_YUV_FROM_IBUS
+                /* R5: the LV copy limits the rate anyway; every 2nd pass */
+                if (k % 2 == 0)
+                #else
                 if (k % 4 == 0)
-                    BMP_LOCK( if (lv) draw_false_downsampled(); )
+                #endif
+                    LV_PROF(2, BMP_LOCK( if (lv) draw_false_downsampled(); ));
             }
             else
             #endif
             {
-                BMP_LOCK(
+                LV_PROF(3, BMP_LOCK(
                     if (lv)
                         draw_zebra_and_focus(
                             k % ((focus_peaking ? 5 : 3) * (RECORDING ? 5 : 1)) == 0, /* should redraw zebras? */
                             k % 2 == 1  /* should redraw focus peaking? */
                         ); 
-                )
+                ));
             }
         }
 
@@ -4219,7 +4246,7 @@ livev_hipriority_task( void* unused )
         // update spotmeter every second, not more often than that
         static int spotmeter_aux = 0;
         if (spotmeter_draw && should_run_polling_action(1000, &spotmeter_aux))
-            BMP_LOCK( if (lv) spotmeter_step(); )
+            LV_PROF(7, BMP_LOCK( if (lv) spotmeter_step(); ));
         #endif
 
         #ifdef CONFIG_ELECTRONIC_LEVEL
@@ -4254,13 +4281,13 @@ livev_hipriority_task( void* unused )
 
             if (kmm == 2)
             {
-                BMP_LOCK( if (lv) update_lens_display(1,0); );
+                LV_PROF(4, BMP_LOCK( if (lv) update_lens_display(1,0); ));
                 if (lens_display_dirty) lens_display_dirty--;
             }
 
             if (kmm == 8)
             {
-                BMP_LOCK( if (lv) update_lens_display(0,1); );
+                LV_PROF(5, BMP_LOCK( if (lv) update_lens_display(0,1); ));
                 if (lens_display_dirty) lens_display_dirty--;
             }
         }

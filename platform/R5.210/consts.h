@@ -206,4 +206,44 @@ extern int winsys_bmp_dirty_bit_neg;
 #define EDMAC_DX_M2M_SUBCHIPS     { 0, 10 }     // as Canon's Esub1 users (EDMAC block 0xd242)
 #define EDMAC_DX_M2M_MODE         2
 #define EDMAC_DX_M2M_RESIDS       { 0x100e6, 0x100f3 }
+// v20 on the camera: LV copies via EDMAC worked (fast false color), then the
+// camera froze; suspect: suspending sub-chips {0, 10} after each copy also
+// powers down part of Canon's pipeline. Wake only, never suspend.
+#define EDMAC_DX_M2M_NO_SUSPEND
+
+/**
+ * RAW LiveView (CONFIG_RAW_LIVEVIEW, NOT enabled yet: features.h), from ROM
+ * analysis 2026-12-01; to be confirmed on the camera (tools/raw_lv_check.py).
+ *
+ * LiveViewDrive::Mem1Path.c (R8: Prima::Mem1WritePath.c). Setup 0xE0374BA0 at
+ * every LV path start (0xE032AF06), per frame 0xE0374F7A (from 0xE032B00C):
+ * set_size + set_address64 on EDMAC ch 3 from the frame job (+0x48 u64), stop
+ * 0xE0375048. Enabled with call("lv_save_raw", 1) (handler 0xE0160A30 writes
+ * state +0x2c); tap point lv_set_raw_wp (state +0x00, 0 = SAP HEAD);
+ * bit depth lv_set_raw_bitwidth (state +0x10, 12/14/16, applies at the next
+ * LV start).
+ *
+ * State 0x18358: +0x00 raw type, +0x10 bpp, +0x14/+0x18 current w/h (0 until
+ * the first raw frame), +0x1c/+0x20 configured 4176x2784 (photo LV), +0x24/+0x28
+ * 4112x2736 (type 14), +0x2c save_raw, +0x3c channel set up, +0x50 u64 current
+ * IBus write address, +0x58 u64 first address seen.
+ * The buffer comes from Canon per frame (EvfDevState / MemoryNavigator type
+ * 0x10007, u64 at 0x182B8); ch 3's bus master pid 0xC2 may only use DRAM Ch4
+ * and Ch5 (MemiArbiter), so the raw frame is on Ch4/5: no fixed CPU window.
+ * Pack unit 7: PACK32_MODE 0xD24251B4, value code << 4 | 1, 12 bit 0x11,
+ * 14 bit 0x21 (as R8's encoding; LSB-first packing likely, CONFIG_RAW_LE14).
+ */
+#define RAW_LV_SAVE_EVENTPROC     "lv_save_raw"
+#define RAW_LV_EDMAC_CHANNEL_ADDR 0xD2422200    // EDMAC ch 3 (channel table entry 3), pid 0xC2
+#define RAW_LV_EDMAC_CHANNEL_NUM  3
+#define RAW_LV_IMGC_STATE         0x18358       // LiveViewDrive::Mem1Path state, offsets above
+#define RAW_LV_WIDTH              (*(int *)(RAW_LV_IMGC_STATE + 0x14))
+#define RAW_LV_PACK_CTRL          0xD24251B4    // pack unit 7 (base 0xD2425180) + 0x34
+
+/** VMIX XOC handle [disp 0][xoc 0] (table 0x1508fc); handle + 4 = layer mask, bit n = XCM slot n */
+#define XOC_HANDLE_00             0x1508fc
+
+/** ML's bottom LV info bar is about 34 px high (screen grab 2026-12-01): keep the
+ *  histogram / waveform above it (zebra.c; os.off_169 is 0 on this 3:2 screen) */
+#define LV_BOTTOM_BAR_HEIGHT      36
 

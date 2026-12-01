@@ -217,7 +217,14 @@ static void m2m_power_get(void)
 static void m2m_power_put(void)
 {
     if (--m2m_power_refs == 0)
+    {
+#ifdef EDMAC_DX_M2M_NO_SUSPEND
+        /* R5: never power the block down - the sub-chips may also feed
+         * Canon's own pipeline (camera froze after a few EDMAC copies) */
+#else
         PwrMng_SuspendSubChips(m2m_subchips);
+#endif
+    }
 }
 
 static int m2m_mode_supported(uint32_t mode)
@@ -234,7 +241,7 @@ static int m2m_mode_supported(uint32_t mode)
 static uint64_t m2m_check_ibus(uint64_t ibus, uint32_t edmac_ch)
 {
     uint32_t dram_ch = IBUS_DRAM_CH(ibus);
-    if (dram_ch < 1 || dram_ch > 3)
+    if (dram_ch < 1 || dram_ch > MEMIARB_DRAM_CHANNELS)   /* R8: 3, R5: 5 (ROM accepts 1..5) */
     {
         m2m_last_error = "buffer not on a DRAM channel";
         return 0;

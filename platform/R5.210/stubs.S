@@ -133,6 +133,8 @@ THUMB_FN(0xe04a517e, gui_enqueue_message)                   // 2.1.0: "GUI::GUI.
 //THUMB_FN(0xe05bbdb4, gui_massive_event_loop)               // various "GUICMD_"* strings  -- not located for 2.1.0; only declared in gui-common.h, never called
 THUMB_FN(0xe07be7bc, SetGUIRequestMode)                     // 2.1.0: "SetGUIRequestMode(0x%08x)"
 // gui_init_end and GUI_Control DNE. Implemented via function_overrides.
+THUMB_FN(0xe08a5774, GUI_PostButton)                        // 2.1.0: (event, arg); what Canon's Sw*_ButtonCBR handlers call; jumps via *(0x92ac+4):
+                                                            // 0xe08a57c9 = direct gui_enqueue_message(0, ev, 0, arg) once PERMIT_ICU_EVENT came, before that queued
 
 /** Dialog API **/
 THUMB_FN(0xe07c1b2c, dialog_redraw)                         // 2.1.0: CreateDialogBox+0x2c as 1.5.2; signature check + Dialog.c asserts

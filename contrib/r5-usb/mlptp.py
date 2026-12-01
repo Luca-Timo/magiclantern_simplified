@@ -130,6 +130,11 @@ def main():
     p = PTP()
     rc = p.open()                           # OpenSession
     print(f"OpenSession -> {rc:#x}" + ("" if rc in (0x2001, 0x201e) else "  (unexpected)"))
+    if os.environ.get('REMOTE', '1') != '0':
+        # Canon remote mode, as the other tools: the camera keeps its normal
+        # screen / LiveView instead of switching to "connected to a computer"
+        for code in (0x9114, 0x9115):
+            p.op(code, (1,))
 
     def info():
         rc, _, data = p.op(0x1001)

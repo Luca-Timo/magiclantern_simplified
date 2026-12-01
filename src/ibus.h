@@ -214,7 +214,7 @@ static inline uint32_t dynwin_size(uint32_t win)
 static inline uint32_t dynwin_map(uint32_t win, uint64_t ibus)
 {
     uint32_t dram_ch = IBUS_DRAM_CH(ibus);
-    if (win < 12 || win > 15 || dram_ch < 1 || dram_ch > 3)
+    if (win < 12 || win > 15 || dram_ch < 1 || dram_ch > MEMIARB_DRAM_CHANNELS)
         return 0;
 
     uint32_t bus = IBUS_LO(ibus) & ~0xFFFFFu;

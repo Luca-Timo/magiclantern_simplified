@@ -495,6 +495,12 @@ void lvinfo_align_and_display(struct lvinfo_item * items[], int count, int bar_x
     /* try to borrow the color from the cropmarks; if it's fully transparent, use transparent gray */
     int bg = (items == top_items) ? TOPBAR_BGCOLOR : BOTTOMBAR_BGCOLOR;
     if (bg == 0) bg = COLOR_BG_DARK;
+#ifdef LVINFO_OPAQUE_BARS
+    /* own display layer: the bar position is empty in ML's buffer (not Canon's
+     * dark bar as before) and "transparent black" is fully transparent here, so
+     * Canon's own bar (shutter, ISO...) showed through ML's: paint it black */
+    if (bg == 0 || bg == COLOR_BG_DARK) bg = COLOR_BLACK;
+#endif
     default_font = FONT(default_font, COLOR_WHITE, bg);
     small_font = FONT(small_font, COLOR_WHITE, bg);
     

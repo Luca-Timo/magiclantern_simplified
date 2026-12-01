@@ -50,12 +50,13 @@ static void qlog_save()
  * requests its menu mode, so ML closes its menu again ("canon dialog"):
  * keep the GUI mode at ML's menu mode while the ML menu is open */
 static volatile int keep_display_on = 1;
+static volatile int pin_ml_menu_mode = 1;   /* off while Canon's own buttons are tested */
 static void display_keeper(void *unused)
 {
     while (keep_display_on)
     {
         DISPLAY_IS_ON = 1;
-        if (gui_menu_shown()) CURRENT_GUI_MODE = GUIMODE_ML_MENU;
+        if (pin_ml_menu_mode && gui_menu_shown()) CURRENT_GUI_MODE = GUIMODE_ML_MENU;
         msleep(50);
     }
 }
@@ -486,6 +487,43 @@ static void test_edmac()
 }
 #endif
 
+/* ---- Canon buttons through Canon's own button entry (emulator controls) ---- */
+extern void GUI_PostButton(int event, int arg);
+extern int gui_state;
+
+static void canon_button(int press, const char *name)
+{
+    QMSG("       Canon button %s (0x%02x/0x%02x)\n", name, press, press + 1);
+    GUI_PostButton(press, 1);
+    msleep(150);
+    GUI_PostButton(press + 1, 1);
+    msleep(2500);
+}
+
+static void test_canon_buttons()
+{
+    if (gui_menu_shown()) { gui_stop_menu(); msleep(1500); }
+    pin_ml_menu_mode = 0;
+    uint32_t poster = MEM(0x92ac + 4);
+    QMSG("       button poster *(0x92b0) = %x (0xe08a57c9 = direct, after PERMIT_ICU_EVENT)\n", poster);
+    QCHECK("Canon accepts button events (PERMIT_ICU_EVENT reached)", poster == 0xe08a57c9);
+
+    int mode0 = CURRENT_GUI_MODE, st0 = gui_state;
+    QMSG("       start: GUI mode %x, gui_state %d\n", mode0, st0);
+
+    canon_button(BGMT_MENU, "MENU");
+    int mode_menu = CURRENT_GUI_MODE, st_menu = gui_state;
+    QMSG("       after MENU: GUI mode %x, gui_state %d\n", mode_menu, st_menu);
+    QCHECK("MENU opens Canon's menu (GUI mode / state changed)", mode_menu != mode0 || st_menu != st0);
+    canon_button(BGMT_MENU, "MENU (close)");
+    QMSG("       after 2nd MENU: GUI mode %x, gui_state %d\n", CURRENT_GUI_MODE, gui_state);
+
+    /* PLAY reaches Canon (log: "IDLEHandler PRESS_PLAY_BUTTON",
+     * SetGUIRequestMode(0x2002)) but playback then stalls qemu: not tested */
+    QMSG("       end: GUI mode %x, gui_state %d\n", CURRENT_GUI_MODE, gui_state);
+    pin_ml_menu_mode = 1;
+}
+
 static void test_stubs()
 {
     uint32_t size = 0;
@@ -523,6 +561,14 @@ static void qtest_task(void *unused)
 {
     while (!ml_started) msleep(500);
     msleep(5000);
+    /* only on test cards (docker/mkcard.sh writes ML/QTEST.RUN unless QTEST=0):
+     * interactive button-panel sessions must not be driven by the test */
+    uint32_t marker;
+    if (FIO_GetFileSize("ML/QTEST.RUN", &marker) != 0)
+    {
+        qprintf("[QTEST] no ML/QTEST.RUN: test not run\n");
+        return;
+    }
 
     qlog = fio_malloc(QLOG_MAX);
     if (!qlog) { qprintf("[QTEST] no memory\n"); return; }
@@ -537,6 +583,7 @@ static void qtest_task(void *unused)
 #ifdef CONFIG_EDMAC_MEMCPY_DX
     QMSG("--- EDMAC\n");     test_edmac();    qlog_save();
 #endif
+    QMSG("--- Canon buttons\n"); test_canon_buttons(); qlog_save();
     QMSG("--- menu\n");      test_menu();     qlog_save();
     QMSG("--- config\n");    test_config();   qlog_save();
     QMSG("--- stubs\n");     test_stubs();    qlog_save();

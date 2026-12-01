@@ -44,4 +44,8 @@
 #define FEATURE_FALSE_COLOR
 // dots mode only (no display filters on DIGIC X); reads ML's LV copy (r5_lvbuf.c)
 #define FEATURE_FOCUS_PEAK
+
+// RAW LiveView: R5 values in consts.h (RAW_LV_*), not enabled until the camera
+// test (tools/raw_lv_check.py) confirms the stream, address and pixel format.
+//#define CONFIG_RAW_LIVEVIEW
 #define FEATURE_SCREENSHOT

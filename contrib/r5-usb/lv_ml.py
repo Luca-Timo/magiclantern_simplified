@@ -2,7 +2,7 @@
 """Check ML's own LiveView copy (v11, platform/R5.210/r5_lvbuf.c) over USB.
 
   python3 tools/lv_ml.py [N] [SYM]     N grabs (default 3), SYM = magiclantern.sym of
-                                       the build on the card (default dist/R5_210_dx_v19)
+                                       the build on the card (default dist/R5_210_dx_v28)
 
 Calls r5_lv_yuv422() on the camera through CHDK CallFunction (the same function
 zebras / peaking / histogram get their image from), reads the 8-bit UYVY buffer
@@ -40,7 +40,7 @@ def uyvy_to_rgb(raw):
 
 def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 3
-    sym = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v19', 'magiclantern.sym')
+    sym = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v28', 'magiclantern.sym')
     s = syms(sym)
     fn = s['r5_lv_yuv422']
     out = os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'logs', 'lv_ml')

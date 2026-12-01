@@ -21,6 +21,9 @@ ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/function_overrides.o
 ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_probe.o
 ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_lvbuf.o
 ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_layer.o
+ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_rawlv.o
+ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_mpulog.o
+ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_qpanel.o
 ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/r5_qtest.o
 
 # USB debugging: CHDK PTP protocol (memory read/write, file transfer, call).

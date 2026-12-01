@@ -19,6 +19,10 @@
 
 #define BGMT_PLAY                    0x12 // UNPRESS 0x13
 #define BGMT_TRASH                   0x14 // UNPRESS 0x15
+// 2.1.0 (ROM, 2026-12-01): Q = SwUNAVI_ButtonCBR, MPU sw 0x13, used as a pair by
+// Canon's dev_cmd_operation. Not yet pressed on the camera.
+#define BGMT_Q                       0x2B
+#define BGMT_UNPRESS_Q               0x2C
 
 #define BGMT_PRESS_ZOOM_IN           0x1C
 #define BGMT_UNPRESS_ZOOM_IN         0x1D
@@ -34,6 +38,9 @@
 #define BGMT_PRESS_DOWN              0x7E
 
 
+// 2.1.0: probably WRONG - 0x9F is posted as a type 2 (GUI command) event in the ROM,
+// not type 0; half / full shutter (MPU sw 0x05 / 0x06) go to CameraConductor only
+// and reach the GUI some other way (not found yet).
 #define BGMT_PRESS_HALFSHUTTER       0x9F
 
 // needed for correct shutdown from powersave modes
