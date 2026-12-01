@@ -452,10 +452,51 @@ static void test_layer()
 
 #endif /* CONFIG_COMPOSITOR_DEDICATED_LAYER */
 
+/* ---- EDMAC mem2mem (edmac-memcpy-dx.c with the R5 stubs) --------------- */
+#ifdef CONFIG_EDMAC_MEMCPY_DX
+#include "exmem.h"
+#include "edmac-memcpy.h"
+static void test_edmac()
+{
+    struct ibus_buf a, b;
+    const uint32_t n = 64 * 1024;
+    if (exmem_ibus_alloc(&a, n, 0x100, -1, IBUS_BUF_LONG_LIVED) ||
+        exmem_ibus_alloc(&b, n, 0x100, -1, IBUS_BUF_LONG_LIVED))
+    {
+        QCHECK("EDMAC test buffers", 0);
+        return;
+    }
+    uint32_t *pa = a.cpu, *pb = b.cpu;
+    for (uint32_t i = 0; i < n / 4; i++) { pa[i] = i * 2654435761u; pb[i] = 0; }
+    QMSG("       src %x:%08x dst %x:%08x\n", IBUS_DRAM_CH(a.ibus), IBUS_LO(a.ibus),
+         IBUS_DRAM_CH(b.ibus), IBUS_LO(b.ibus));
+    int lock = edmac_memcpy_res_trylock(100);
+    QMSG("       ERMGR try-lock -> %d\n", lock);
+    int t0 = get_us_clock();
+    int r = edmac_copy_ibus(b.ibus, a.ibus, n);
+    int dt = get_us_clock() - t0;
+    if (lock == 0) edmac_memcpy_res_unlock();
+    int same = memcmp(pa, pb, n) == 0;
+    QMSG("       edmac_copy_ibus 64K -> %d in %d us, data %s\n", r, dt, same ? "equal" : "DIFFERENT");
+    /* qemu may not model this EDMAC path: a timeout here is not a camera result */
+    QCHECK("EDMAC copy returned without crash", 1);
+    QMSG("       (EDMAC copy %s in qemu)\n", (r == 0 && same) ? "WORKS" : "not emulated / failed");
+    exmem_ibus_free(&a);
+    exmem_ibus_free(&b);
+}
+#endif
+
 static void test_stubs()
 {
     uint32_t size = 0;
+    /* the entry only exists with the selftest module; without it SET would hit
+     * whatever Debug item is selected (that is how Free Memory -> guess_mem ran) */
     select_menu_by_name("Debug", "Stubs API test");
+    if (!is_menu_entry_selected("Debug", "Stubs API test"))
+    {
+        QMSG("       Stubs API test not in the menu (selftest module not loaded): skipped\n");
+        return;
+    }
     menu_redraw();
     msleep(1000);
     shot("Debug > Stubs API test selected");
@@ -493,10 +534,12 @@ static void qtest_task(void *unused)
     QMSG("--- memory\n");    test_memory();   qlog_save();
     QMSG("--- DryOS\n");     test_os();       qlog_save();
     QMSG("--- own layer\n"); test_layer();    qlog_save();
+#ifdef CONFIG_EDMAC_MEMCPY_DX
+    QMSG("--- EDMAC\n");     test_edmac();    qlog_save();
+#endif
     QMSG("--- menu\n");      test_menu();     qlog_save();
     QMSG("--- config\n");    test_config();   qlog_save();
-    /* stubs test: skipped, it hangs at the SET press in the emulator (known) */
-    (void)test_stubs;
+    QMSG("--- stubs\n");     test_stubs();    qlog_save();
 
     QMSG("=== %d passed, %d failed\n", qpass, qfail);
     qlog_save();

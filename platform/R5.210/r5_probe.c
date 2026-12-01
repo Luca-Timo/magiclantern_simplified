@@ -68,7 +68,12 @@ static void probe_save(void)
 static void print_ibus(const char *what, void *cpu)
 {
     uint64_t ibus = cpu ? cpu_to_ibus(cpu) : 0;
-    P("%-22s cpu %08x  ibus %x:%08x\n", what, (uint32_t)cpu,
+    /* Canon's vsnprintf has no '-' flag ("%-22s" printed "-22s"): pad by hand */
+    char label[24];
+    int n = snprintf(label, sizeof(label), "%s", what);
+    while (n < 22) label[n++] = ' ';
+    label[n] = 0;
+    P("%s cpu %08x  ibus %x:%08x\n", label, (uint32_t)cpu,
       IBUS_DRAM_CH(ibus), IBUS_LO(ibus));
 }
 

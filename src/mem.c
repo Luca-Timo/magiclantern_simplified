@@ -1140,7 +1140,11 @@ static void guess_free_mem_task(void *priv, int delta)
     max_shoot_malloc_mem = 0;
     max_shoot_malloc_frag_mem = 0;
 
-#ifdef CONFIG_DIGIC_678X
+#if defined(CONFIG_DIGIC_X)
+    // R5 2.1.0 (qemu): the probe asserts in Canon's task creation
+    // (SystemIF::KerTask.c line 209) -> Err 70 on the camera. Skip it:
+    // the free stack is shown as unknown (0).
+#elif defined(CONFIG_DIGIC_678X)
     // SJE only tested on 200D, but there, trying to create
     // a task with a too large stack via stack_size_crit()
     // triggers Err 70.  128 it gets glitchy, 256 dies hard.
