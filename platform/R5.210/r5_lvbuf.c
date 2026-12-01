@@ -65,9 +65,18 @@ uint32_t r5_lv_dma_us;
 /* off by default since v21: v20 froze the camera after a few EDMAC copies */
 static CONFIG_INT("lv.copy.edmac", lv_copy_edmac, 0);
 
+/* EDMAC channels (block 0xd242, survey in consts.h): v22 read with rd 58 =
+ * Canon's own LV reader -> LiveView crashed. Free ones that may read DRAM Ch3:
+ * rd 61, 60; free one that may write DRAM Ch1: wr 5 (wr 1 idle too, kept as alt) */
+static const uint32_t lv_rd_choices[] = { 61, 60, 61, 60 };
+static const uint32_t lv_wr_choices[] = { 5, 5, 1, 1 };
+static CONFIG_INT("lv.copy.edmac.wr", lv_edmac_wr_idx, 0);
+static int lv_edmac_wr_applied = -1, lv_edmac_mode = -1;
+
 static MENU_UPDATE_FUNC(lv_edmac_update)
 {
-    MENU_SET_WARNING(MENU_WARN_INFO, "EDMAC copies %d, errors %d%s, last %d us. Off = CPU copy (slow, safe).",
+    MENU_SET_WARNING(MENU_WARN_INFO, "rd %d wr %d mode %d: copies %d, errors %d%s, last %d us",
+                     (int)lv_rd_choices[lv_edmac_wr_idx], (int)lv_wr_choices[lv_edmac_wr_idx], lv_edmac_mode,
                      r5_lv_dma_copies, r5_lv_dma_errors, r5_lv_dma_off ? " (disabled)" : "", r5_lv_dma_us);
 }
 
@@ -85,7 +94,15 @@ static struct menu_entry lv_edmac_menu[] = {
         .max    = 1,
         .update = lv_edmac_update,
         .help   = "Experimental: copy the LiveView frame with EDMAC (fast overlays).",
-        .help2  = "v20 froze the camera with this on. Test only, off after reboot if it hangs.",
+        .help2  = "v22 crashed LiveView (read ch 58 is Canon's). Test only; reboot clears a hang.",
+    },
+    {
+        .name    = "LV copy EDMAC channels",
+        .priv    = &lv_edmac_wr_idx,
+        .max     = COUNT(lv_wr_choices) - 1,
+        .choices = CHOICES("rd 61 / wr 5", "rd 60 / wr 5", "rd 61 / wr 1", "rd 60 / wr 1"),
+        .help    = "EDMAC read / write channels for the LV copy (all idle in LiveView).",
+        .help2   = "Change if the default misbehaves.",
     },
 };
 
@@ -141,6 +158,23 @@ static void read_burst(volatile uint32_t *src, uint32_t *dst, int words)
         : "+r"(src), "+r"(dst), "+r"(words) :: "r2", "r3", "r4", "r5", "memory", "cc");
 }
 
+#ifdef CONFIG_EDMAC_MEMCPY_DX
+/* clean + invalidate the L1 data cache for [a, a+n), by address (DCCIMVAC),
+ * so cached reads see what EDMAC wrote. Other cache contents are kept. */
+static void dcache_clean_inval_range(uint32_t a, uint32_t n)
+{
+    uint32_t end = a + n;
+    for (a &= ~31u; a < end; a += 32)
+        asm volatile ("mcr p15, 0, %0, c7, c14, 1" :: "r"(a) : "memory");
+    asm volatile ("dsb sy" ::: "memory");
+}
+
+/* cached read-back of the EDMAC buffer: verified every frame against the
+ * uncached view (an outer cache we don't maintain would show up here) */
+int r5_lv_cache_bad, r5_lv_cache_ok;
+#define R5_LV_CACHE_MAX_BAD 3
+#endif
+
 /* tearing diagnostics: copies that ended later than Canon's buffer reuse time */
 int r5_lv_torn, r5_lv_unsynced;
 uint32_t r5_lv_sync_us;
@@ -157,7 +191,13 @@ static int copy_frame()
     volatile uint64_t *cur = (volatile uint64_t *)(d + 0x130);
     uint64_t was = *cur, ibus = 0;
     int t_wait = get_us_clock();
-    while ((int)get_us_clock() - t_wait < 45000)
+    int wait_us = 45000;
+#ifdef CONFIG_EDMAC_MEMCPY_DX
+    /* EDMAC copies in a few ms, long before Canon reuses the buffer: no wait */
+    if (lv_copy_edmac && !r5_lv_dma_off) wait_us = 0;
+#endif
+    if (!wait_us) ibus = *cur;
+    while ((int)get_us_clock() - t_wait < wait_us)
     {
         uint64_t v = *cur;
         if (IBUS_LO(v) && v != was) { ibus = v; break; }
@@ -166,7 +206,7 @@ static int copy_frame()
     }
     int t_pub = get_us_clock();
     r5_lv_sync_us = t_pub - t_wait;
-    if (!ibus)
+    if (!ibus && wait_us)
     {
         r5_lv_unsynced++;
         ibus = *cur;
@@ -190,6 +230,13 @@ static int copy_frame()
 #ifdef CONFIG_EDMAC_MEMCPY_DX
     if (lv_copy_edmac && !r5_lv_dma_off)
     {
+        if (lv_edmac_wr_applied != lv_edmac_wr_idx)
+        {
+            lv_edmac_mode = edmac_dx_set_channels(lv_rd_choices[lv_edmac_wr_idx], lv_wr_choices[lv_edmac_wr_idx]);
+            lv_edmac_wr_applied = lv_edmac_wr_idx;
+            r5_lv_dma_errors = 0;
+            r5_lv_dma_off = 0;
+        }
         if (!raw_buf.cpu && exmem_ibus_alloc(&raw_buf, bytes, 0x100, -1, IBUS_BUF_LONG_LIVED))
         {
             r5_lv_dma_off = 1;          /* no buffer: window path */
@@ -200,9 +247,15 @@ static int copy_frame()
             int ok = 0;
             /* Canon's still capture uses the same EDMAC pair: take Canon's
              * resource lock; if Canon holds it, use the window path this time */
+            int half = lv_copy_half;
             if (edmac_memcpy_res_trylock(20) == 0)
             {
-                ok = edmac_copy_ibus(raw_buf.ibus, ibus, bytes) == 0;
+                /* half lines: EDMAC copies only every 2nd line (source pitch
+                 * doubled), so there is half as much to read back */
+                ok = (half
+                      ? edmac_copy_rectangle_ibus(raw_buf.ibus, ibus, row_bytes * 2, 0, 0,
+                                                  row_bytes, 0, 0, row_bytes, R5_LV_H / 2)
+                      : edmac_copy_ibus(raw_buf.ibus, ibus, bytes)) == 0;
                 edmac_memcpy_res_unlock();
                 if (!ok && ++r5_lv_dma_errors >= R5_LV_DMA_MAX_ERR)
                 {
@@ -212,12 +265,45 @@ static int copy_frame()
             if (ok)
             {
                 r5_lv_dma_us = get_us_clock() - t0;
-                const uint32_t *src = raw_buf.cpu;
+                uint32_t copied = half ? row_bytes * (R5_LV_H / 2) : bytes;
+                int cached = 0;
+                if (r5_lv_cache_bad < R5_LV_CACHE_MAX_BAD)
+                {
+                    uint32_t *c = CACHEABLE(raw_buf.cpu);
+                    volatile uint32_t *u = raw_buf.cpu;
+                    dcache_clean_inval_range((uint32_t)c, copied);
+                    cached = 1;
+                    /* 16 sample words across the buffer must match */
+                    for (uint32_t k = 0; k < 16; k++)
+                    {
+                        uint32_t i = (copied / 4 - 1) * k / 15;
+                        if (c[i] != u[i]) { cached = 0; break; }
+                    }
+                    if (cached) r5_lv_cache_ok++;
+                    else r5_lv_cache_bad++;
+                }
+                /* uncached: 16-byte bursts into a cached row, then convert
+                 * (single-word reads: ~80 ms/frame). Cached: convert directly. */
+                static uint32_t row[R5_LV_W * 5 / 8];
+                volatile uint32_t *src = cached ? CACHEABLE(raw_buf.cpu) : raw_buf.cpu;
                 uint32_t *dst = lv_buf;
                 for (int y = 0; y < R5_LV_H; y++)
                 {
-                    convert_row((volatile uint32_t *)src, dst, row_bytes / 4);
-                    src += row_bytes / 4;
+                    if (half && (y & 1))
+                    {
+                        memcpy(dst, dst - R5_LV_W / 2, R5_LV_W * 2);
+                    }
+                    else
+                    {
+                        if (cached)
+                            convert_row(src, dst, row_bytes / 4);
+                        else
+                        {
+                            read_burst(src, row, row_bytes / 4);
+                            convert_row(row, dst, row_bytes / 4);
+                        }
+                        src += row_bytes / 4;
+                    }
                     dst += R5_LV_W / 2;
                 }
                 r5_lv_last_us = get_us_clock() - t0;
@@ -267,6 +353,16 @@ static int copy_frame()
     r5_lv_last_ibus = IBUS_LO(ibus);
     if ((int)get_us_clock() - t_pub > 70000) r5_lv_torn++;
     return 1;
+}
+
+/* EDMAC LV copy active: overlays may refresh every pass */
+int r5_lv_fast(void)
+{
+#ifdef CONFIG_EDMAC_MEMCPY_DX
+    return lv_copy_edmac && !r5_lv_dma_off && r5_lv_dma_copies;
+#else
+    return 0;
+#endif
 }
 
 /* 8-bit UYVY copy of the current LV frame, or NULL if not available */

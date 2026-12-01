@@ -25,6 +25,7 @@ void* edmac_copy_rectangle_adv(void* dst, void* src, int src_width, int src_x, i
  * Blocking; return 0 on success. */
 int edmac_copy_ibus(uint64_t dst, uint64_t src, uint32_t length);
 int edmac_memcpy_res_trylock(int timeout_ms);
+int edmac_dx_set_channels(uint32_t rd_ch, uint32_t wr_ch);   /* DIGIC X: returns transfer mode, -1 = not ready */
 int edmac_copy_rectangle_ibus(uint64_t dst, uint64_t src, int src_width, int src_x, int src_y, int dst_width, int dst_x, int dst_y, int w, int h);
 #endif
 

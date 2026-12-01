@@ -162,7 +162,8 @@ uint32_t edmac_read_chan  = EDMAC_DX_M2M_RD_CH;   /* used by mlv_lite edmac spy,
 uint32_t edmac_write_chan = EDMAC_DX_M2M_WR_CH;   /* -> stays disabled on DIGIC X (base = -1) */
 
 static const int32_t  m2m_subchips[] = EDMAC_DX_M2M_SUBCHIPS;
-static const uint32_t m2m_channels[2] = { EDMAC_DX_M2M_RD_CH, EDMAC_DX_M2M_WR_CH };
+/* write channel can be changed at runtime (edmac_dx_set_write_channel) */
+static uint32_t m2m_channels[2] = { EDMAC_DX_M2M_RD_CH, EDMAC_DX_M2M_WR_CH };
 
 #ifdef EDMAC_DX_M2M_RESIDS
 static const uint32_t m2m_resids[] = EDMAC_DX_M2M_RESIDS;
@@ -199,6 +200,24 @@ static void edmac_dx_init()
 }
 INIT_FUNC("edmac_dx", edmac_dx_init);
 
+/* use other channels (same EDMAC block / Esub1 module as the defaults);
+ * picks the fastest transfer mode up to EDMAC_DX_M2M_MODE both channels support.
+ * Returns the mode in use. */
+int edmac_dx_set_channels(uint32_t rd_ch, uint32_t wr_ch)
+{
+    if (!m2m_mutex) return -1;
+    take_semaphore(m2m_mutex, 0);
+    m2m_channels[0] = rd_ch;
+    m2m_channels[1] = wr_ch;
+    edmac_read_chan = rd_ch;
+    edmac_write_chan = wr_ch;
+    m2m_mode = EDMAC_DX_M2M_MODE & 3;
+    while (m2m_mode && !m2m_mode_supported(m2m_mode))
+        m2m_mode--;
+    give_semaphore(m2m_mutex);
+    return m2m_mode;
+}
+
 /* Esub1 calls this once BOTH channels completed (hardware combiner). Interrupt context. */
 static void m2m_complete_cbr(void *arg)
 {
@@ -229,8 +248,8 @@ static void m2m_power_put(void)
 
 static int m2m_mode_supported(uint32_t mode)
 {
-    return edmac_mode_ok(EDMAC_DX_M2M_RD_CH, mode) &&
-           edmac_mode_ok(EDMAC_DX_M2M_WR_CH, mode);
+    return edmac_mode_ok(m2m_channels[0], mode) &&
+           edmac_mode_ok(m2m_channels[1], mode);
 }
 
 /*
@@ -265,8 +284,8 @@ static int m2m_transfer(uint64_t src, uint64_t dst,
                         struct edmac_info *src_info, struct edmac_info *dst_info,
                         uint32_t bytes)
 {
-    uint64_t src_ibus = m2m_check_ibus(src, EDMAC_DX_M2M_RD_CH);
-    uint64_t dst_ibus = m2m_check_ibus(dst, EDMAC_DX_M2M_WR_CH);
+    uint64_t src_ibus = m2m_check_ibus(src, m2m_channels[0]);
+    uint64_t dst_ibus = m2m_check_ibus(dst, m2m_channels[1]);
     if (!src_ibus || !dst_ibus)
     {
         DryosDebugMsg(0, 15, "[EDMAC_DX] reject %d:%08x -> %d:%08x: %s",

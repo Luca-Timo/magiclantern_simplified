@@ -4222,8 +4222,10 @@ livev_hipriority_task( void* unused )
             if (falsecolor_draw)
             {
                 #ifdef CONFIG_LV_YUV_FROM_IBUS
-                /* R5: the LV copy limits the rate anyway; every 2nd pass */
-                if (k % 2 == 0)
+                /* R5: the LV copy limits the rate anyway; every 2nd pass,
+                 * every pass with the fast EDMAC copy */
+                extern int r5_lv_fast(void);
+                if (k % 2 == 0 || r5_lv_fast())
                 #else
                 if (k % 4 == 0)
                 #endif

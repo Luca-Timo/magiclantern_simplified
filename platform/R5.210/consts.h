@@ -201,8 +201,15 @@ extern int winsys_bmp_dirty_bit_neg;
  */
 #define EDMAC_DX_CHANNEL_TABLE    0xe1ac0d6c    // ROM, 0x14 bytes per channel: {base, base2, slot, pid, flags}
 #define EDMAC_DX_CHANNEL_COUNT    0x76
-#define EDMAC_DX_M2M_RD_CH        58            // pid 0xd2
-#define EDMAC_DX_M2M_WR_CH        1             // pid 0xc0
+// Survey of block 0xd242 in LiveView (tools/edmac_survey.py, camera, v32):
+//  rd 58 = Canon's LV reader: cycles through the 3 LV frames on DRAM Ch3 every frame.
+//          The v22 EDMAC copy reprogrammed it -> Canon's LiveView crashed.
+//  wr 6 = Canon's LV writer (DRAM Ch3); wr 3, 7, 8, 9, 14, 15, rd 69, 70 also busy.
+//  wr 1, 5 = idle (leftover address, never changes); rd 60 idle, rd 61 never set.
+//  Only rd 58, 60, 61 may read DRAM Ch3 (MemiArbiter); wr 5 may write DRAM Ch1 (heap).
+// Runtime choice: Debug > "LV copy EDMAC channels" (r5_lvbuf.c).
+#define EDMAC_DX_M2M_RD_CH        61            // pid 0xd5, modes 0..2, DRAM Ch3 + Ch5
+#define EDMAC_DX_M2M_WR_CH        5             // pid 0xc4, modes 0..2, DRAM Ch1
 #define EDMAC_DX_M2M_SUBCHIPS     { 0, 10 }     // as Canon's Esub1 users (EDMAC block 0xd242)
 #define EDMAC_DX_M2M_MODE         2
 #define EDMAC_DX_M2M_RESIDS       { 0x100e6, 0x100f3 }

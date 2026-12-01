@@ -21,7 +21,7 @@ SLOTS = [(0x130, 't0'), (0x140, 't1'), (0x120, 't2'), (0x150, 't3'), (0x160, 't4
 
 def main():
     secs = float(sys.argv[1]) if len(sys.argv) > 1 else 40
-    s = syms(os.environ.get('SYM', os.path.join(WORK, 'dist', 'R5_210_dx_v31', 'magiclantern.sym')))
+    s = syms(os.environ.get('SYM', os.path.join(WORK, 'dist', 'R5_210_dx_v35', 'magiclantern.sym')))
     p = PTP()
     p.open()
     for code in (0x9114, 0x9115):
@@ -46,7 +46,9 @@ def main():
                 if prev:
                     print(f"{time.time() - t0:5.1f}s  {v['copies'] - prev['copies']:2d} copies/s  copy {v['copy_us'] / 1000:5.1f} ms  "
                           f"sync wait {v['sync_us'] / 1000:4.1f} ms  torn +{v['torn'] - prev['torn']} (total {v['torn']})  "
-                          f"unsynced +{v['unsynced'] - prev['unsynced']}  err +{v['err'] - prev['err']}", flush=True)
+                          f"unsynced +{v['unsynced'] - prev['unsynced']}  err +{v['err'] - prev['err']}"
+                          + (f"  | EDMAC {w32(s['r5_lv_dma_copies'])} copies, transfer {w32(s['r5_lv_dma_us']) / 1000:.1f} ms" if 'r5_lv_dma_us' in s else '')
+                          + (f", cached read ok {w32(s['r5_lv_cache_ok'])} bad {w32(s['r5_lv_cache_bad'])}" if 'r5_lv_cache_ok' in s else ''), flush=True)
                 if 'lv_prof_max' in s:            # v30+: overlay loop step times, max over the last second
                     mx = struct.unpack('<10I', mem(s['lv_prof_max'], 40))
                     passes = w32(s['lv_prof_last'] + 6 * 4)
