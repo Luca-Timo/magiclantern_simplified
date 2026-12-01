@@ -531,9 +531,62 @@ static void clear_on_screen_change(void)
 }
 #endif
 
+#if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(CONFIG_COMPOSITOR_LATE_SETUP)
+/*
+ * Set up our layer once ML runs, not at boot, and guard against a crash
+ * during setup: LAYER.TRY is written before and removed once the layer has
+ * worked for a while. Found at boot = setup crashed last time: skip it and
+ * keep drawing into Canon's layer until the file is deleted.
+ */
+#define LAYER_GUARD "ML/SETTINGS/LAYER.TRY"
+static int layer_setup_pending = 1;
+static int layer_guard_ms = 0;
+
+static void late_layer_setup(void)
+{
+    extern int ml_started;
+    if (!layer_setup_pending || !ml_started) return;
+    static int first_ms = 0;
+    if (!first_ms) first_ms = get_ms_clock();
+    if (get_ms_clock() - first_ms < 3000) return;   // let Canon's GUI settle
+    layer_setup_pending = 0;
+
+    uint32_t size;
+    if (FIO_GetFileSize(LAYER_GUARD, &size) == 0)
+    {
+        DryosDebugMsg(0, 15, "Own layer skipped: " LAYER_GUARD " exists (crash during setup?)");
+        NotifyBox(5000, "Own display layer skipped\n(delete " LAYER_GUARD " to retry)");
+        return;
+    }
+    FILE *f = FIO_CreateFile(LAYER_GUARD);
+    if (f) FIO_CloseFile(f);
+
+    DryosDebugMsg(0, 15, "Canon layer: 0x%08x", rgb_vram_info);
+    if (compositor_layer_setup() == 0)
+    {
+        layer_guard_ms = get_ms_clock();
+        redraw();
+    }
+    else
+    {
+        FIO_RemoveFile(LAYER_GUARD);    // setup failed cleanly: nothing to guard
+    }
+    DryosDebugMsg(0, 15, "Our layer: 0x%08x", rgb_vram_info);
+}
+
+static void late_layer_guard_check(void)
+{
+    if (layer_guard_ms && get_ms_clock() - layer_guard_ms > 10000)
+    {
+        layer_guard_ms = 0;
+        FIO_RemoveFile(LAYER_GUARD);    // survived 10 s with our layer
+    }
+}
+#endif
+
 void refresh_yuv_from_rgb_task(void *unused)
 {
-    #ifdef CONFIG_COMPOSITOR_DEDICATED_LAYER
+    #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(CONFIG_COMPOSITOR_LATE_SETUP)
     DryosDebugMsg(0, 15, "Canon layer: 0x%08x", rgb_vram_info);
     // Try to initialize our layer.
     compositor_layer_setup();
@@ -541,6 +594,10 @@ void refresh_yuv_from_rgb_task(void *unused)
     #endif
     TASK_LOOP
     {
+        #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(CONFIG_COMPOSITOR_LATE_SETUP) && !defined(CONFIG_INSTALLER)
+        late_layer_setup();
+        late_layer_guard_check();
+        #endif
         #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(CONFIG_INSTALLER)
         clear_on_screen_change();
         #endif

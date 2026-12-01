@@ -13,6 +13,21 @@
  *  (zebra.c) relies on gui_state / CURRENT_GUI_MODE instead */
 #define CONFIG_LV_NO_LIVEVIEWAPP_DIALOG
 
+/** Own display layer (CONFIG_COMPOSITOR_DEDICATED_LAYER, features.h):
+ *  - LATE_SETUP: created a few seconds after ML started, not when the refresh
+ *    task starts; ML/SETTINGS/LAYER.TRY guards against a crash during setup
+ *    (if it is still there at boot, the layer is skipped: delete it to retry).
+ *  - REBUILD_CONTEXT: XCM_MakeContext() after attaching; XCM_SetSourceSurface()
+ *    alone does not put the layer into the Ximr context (seen in qemu).
+ *  - PLATFORM_MEMORY: layer memory from compositor_platform_layer_memory()
+ *    (r5_layer.c). R5_LAYER_IN_CANON_CH2 1 = unused lower half of Canon's
+ *    slot 0 buffer (DRAM Ch2, like Canon's layers; accepted on the camera),
+ *    0 = ML's heap (DRAM Ch1, as the R8; dx v5 used that and got Err 70). */
+#define CONFIG_COMPOSITOR_LATE_SETUP
+#define CONFIG_COMPOSITOR_REBUILD_CONTEXT
+#define CONFIG_COMPOSITOR_PLATFORM_MEMORY
+#define R5_LAYER_IN_CANON_CH2       1
+
 /* has LV (as on R6/R/RP). Without this ML's `lv` stays 0 on R5, so opening the
  * ML menu in LiveView requested Canon's MENU mode and froze the GUI (2.1.0 test). */
 #define CONFIG_LIVEVIEW

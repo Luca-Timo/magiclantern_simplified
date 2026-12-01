@@ -76,6 +76,12 @@ struct MARV *_compositor_create_layer(uint32_t bmp_w, uint32_t bmp_h)
     // Buffer aligned to 0x100 and uncacheable, on a DRAM channel Ximr may
     // read (exmem checks it against MemiArbiter and gives the IBus address).
     uint32_t pitch = (bmp_w + 31) & ~31;
+#ifdef CONFIG_COMPOSITOR_PLATFORM_MEMORY
+    // the camera picks where the layer lives (R5: DRAM Ch2), NULL = default
+    extern void *compositor_platform_layer_memory(uint32_t size, uint64_t *ibus);
+    layer_buf.cpu = compositor_platform_layer_memory(pitch * bmp_h * 4, &layer_buf.ibus);
+    if (!layer_buf.cpu)
+#endif
     if (exmem_ibus_alloc(&layer_buf, pitch * bmp_h * 4, 0x100, XIMR_PID, IBUS_BUF_LONG_LIVED))
     {
         free(pNewLayer); // cleanup
@@ -260,6 +266,15 @@ int compositor_layer_setup()
 #endif
 #endif
     XOC_SetLayerEnable(0, 0, newLayerID, 1); // seems layer is enabled by default
+#ifdef CONFIG_COMPOSITOR_REBUILD_CONTEXT
+    // the slot table is not the Ximr context: rebuild it, as Canon's VMIX does
+    // before XimrExe (R5: without this the layer only shows after Canon redraws)
+    extern int XCM_MakeContext(void *pXCM);
+    extern struct semaphore *winsys_sem;
+    take_semaphore(winsys_sem, 0);
+    XCM_MakeContext(_pXCM);
+    give_semaphore(winsys_sem);
+#endif
 #endif // CONFIG_COMPOSITOR_XCM_V2
 
     // save rgb_vram_info as last step, in case something above fails.

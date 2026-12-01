@@ -252,7 +252,76 @@ static void test_config()
     }
 }
 
-/* ---- ML's own display layer (platform/R5.210/r5_layer.c) --------------- */
+/* ---- ML's own display layer ------------------------------------------ */
+
+extern void *_pXCM;
+extern struct MARV *XCM_GetSourceSurface(void *pXCM, uint32_t layer_id);
+
+/* how often does a bus address occur in Ximr context 0 (XCM + 0x10, 0x7a0 bytes)? */
+static int ctx_count(uint32_t value)
+{
+    uint32_t *c = (uint32_t *)((uint32_t)_pXCM + 0x10);
+    int n = 0;
+    for (int i = 0; i < 0x7a0 / 4; i++)
+        if (c[i] == value) n++;
+    return n;
+}
+
+#ifdef CONFIG_COMPOSITOR_DEDICATED_LAYER
+/* automatic layer (compositor.c + CONFIG_COMPOSITOR_LATE_SETUP in bmp.c) */
+#include "compositor.h"
+extern int _rgb_vram_layer_id;
+
+static int layer_opaque(struct MARV *m, int *total)
+{
+    uint32_t *px = (uint32_t *)m->bitmap_data;
+    int opaque = 0;
+    *total = 0;
+    for (int y = -BMP_H_MINUS; y < BMP_H_PLUS - BMP_H_MINUS; y++)
+        for (int x = -BMP_W_MINUS; x < BMP_W_PLUS - BMP_W_MINUS; x++, (*total)++)
+            if (px[y * m->width + x] >> 24) opaque++;
+    return opaque;
+}
+
+static void test_layer()
+{
+    for (int i = 0; i < 30 && rgb_vram_info != pNewLayer; i++) msleep(500);
+    QCHECK("own layer set up after boot", pNewLayer && rgb_vram_info == pNewLayer);
+    if (!pNewLayer || rgb_vram_info != pNewLayer) return;
+
+    struct MARV *m = pNewLayer;
+    QMSG("       slot %d, MARV %x bitmap %x ibus %x:%08x, %dx%d\n", _rgb_vram_layer_id, m,
+         m->bitmap_data, IBUS_DRAM_CH(m->ibus_addr), IBUS_LO(m->ibus_addr), m->width, m->height);
+    QCHECK("layer on DRAM Ch2 (R5_LAYER_IN_CANON_CH2)", IBUS_DRAM_CH(m->ibus_addr) == 2);
+    QCHECK("XCM slot holds our layer", XCM_GetSourceSurface(_pXCM, _rgb_vram_layer_id) == m);
+    QCHECK("our layer in Ximr context", ctx_count(IBUS_LO(m->ibus_addr)) > 0);
+
+    uint32_t size;
+    QCHECK("crash guard file present while new", FIO_GetFileSize("ML/SETTINGS/LAYER.TRY", &size) == 0);
+
+    int total;
+    gui_open_menu();
+    select_menu_by_name("Overlay", 0);
+    menu_redraw();
+    msleep(3000);
+    int op = layer_opaque(m, &total);
+    QMSG("       ML menu open: %d of %d pixels opaque in our layer\n", op, total);
+    QCHECK("ML menu drawn into own layer", op > total / 4);
+    shot("ML menu in own layer");
+
+    gui_stop_menu();
+    msleep(3000);
+    op = layer_opaque(m, &total);
+    QMSG("       ML menu closed: %d of %d pixels opaque\n", op, total);
+    QCHECK("layer cleared when the ML menu closes", op < total / 20);
+
+    for (int i = 0; i < 12; i++) msleep(1000);
+    QCHECK("crash guard removed after 10 s", FIO_GetFileSize("ML/SETTINGS/LAYER.TRY", &size) != 0);
+    QCHECK("our layer still in Ximr context", ctx_count(IBUS_LO(m->ibus_addr)) > 0);
+}
+
+#else
+/* step-by-step layer (platform/R5.210/r5_layer.c, no dedicated layer) */
 
 extern int r5_layer_alloc_ch2(), r5_layer_attach(int), r5_layer_use(int), r5_layer_detach(int);
 extern uint32_t r5_layer_xoc_handle(int, int), r5_layer_xoc_mask(int, int);
@@ -380,6 +449,8 @@ static void test_layer()
     QCHECK("slot 2 disabled again", (r5_layer_xoc_mask(0, 0) & 4) == 0);
     menu_redraw();
 }
+
+#endif /* CONFIG_COMPOSITOR_DEDICATED_LAYER */
 
 static void test_stubs()
 {

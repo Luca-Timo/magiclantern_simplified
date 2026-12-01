@@ -211,3 +211,49 @@ int r5_layer_detach(int slot)
 }
 
 #endif
+
+#if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(CONFIG_COMPOSITOR_PLATFORM_MEMORY)
+/*
+ * Memory for ML's own layer (compositor.c, _compositor_create_layer()).
+ *
+ * R5_LAYER_IN_CANON_CH2 1: the lower half (rows 540..1079) of Canon's XCM
+ * slot 0 buffer. Canon's layers are 2048x1080 on DRAM Ch2; the LCD shows only
+ * rows 30..509, and the USB test (dx v15, 2026-12-01) put a layer there that
+ * the display accepted (test bar shown, no Err 70). Unknown yet: whether
+ * Canon draws into that half in some mode (it was not all zero): then switch
+ * to 0 (ML's heap, DRAM Ch1, as on the R8).
+ *
+ * Returns the uncached CPU address and sets *ibus, or NULL for the default.
+ */
+#include "compositor.h"
+
+extern void *_pXCM;
+extern struct MARV *XCM_GetSourceSurface(void *pXCM, uint32_t layer_id);
+
+void *compositor_platform_layer_memory(uint32_t size, uint64_t *ibus)
+{
+#if R5_LAYER_IN_CANON_CH2
+    struct MARV *canon = XCM_GetSourceSurface(_pXCM, 0);
+    if (!canon || canon->signature != 0x5652414D || canon->width != 2048 ||
+        canon->height != 1080 || IBUS_DRAM_CH(canon->ibus_addr) != 2)
+    {
+        DryosDebugMsg(0, 15, "own layer: Canon slot 0 not as expected, using the heap");
+        return NULL;
+    }
+    uint32_t half = 2048 * 540 * 4;
+    if (size > half)
+    {
+        return NULL;
+    }
+    uint8_t *cpu = UNCACHEABLE(canon->bitmap_data + half);
+    *ibus = canon->ibus_addr + half;
+    bzero32(cpu, size);
+    DryosDebugMsg(0, 15, "own layer in Canon's slot 0 lower half: %x, ibus %x:%08x",
+                  cpu, IBUS_DRAM_CH(*ibus), IBUS_LO(*ibus));
+    return cpu;
+#else
+    (void)size; (void)ibus;
+    return NULL;
+#endif
+}
+#endif

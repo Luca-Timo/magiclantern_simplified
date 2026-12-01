@@ -3,12 +3,12 @@
 #define CONFIG_COMPOSITOR_XCM
 // ML draws into its own XCM layer (slot 2) instead of Canon's GUI layer,
 // so Canon's redraws no longer flash through / erase ML's screen.
-// DISABLED: dx v5 (with it) gave Err 70 right at boot. Suspect: R5's MemiArbiter
-// (table 0x137e4, 0x16f bytes per DRAM channel) does not allow the display to
-// read ML's layer on the DRAM channel _malloc gave it (R8's XIMR_PID 0x12 is not
-// registered on any channel on R5). Needs a DRAM Ch2 buffer, as Canon's layers.
-//#define CONFIG_COMPOSITOR_DEDICATED_LAYER
-//#define CONFIG_COMPOSITOR_XCM_V2
+// dx v5 set it up at boot and got Err 70 at every boot; dx v15..v17 tested
+// it at runtime (USB, qemu): accepted on the camera with the layer on DRAM
+// Ch2. Now created late (CONFIG_COMPOSITOR_LATE_SETUP, with a crash guard)
+// and the Ximr context is rebuilt after attaching (see internals.h).
+#define CONFIG_COMPOSITOR_DEDICATED_LAYER
+#define CONFIG_COMPOSITOR_XCM_V2
 
 // Don't Click Me menu looks to be intended as a place
 // for devs to put custom code in debug.c run_test(),
