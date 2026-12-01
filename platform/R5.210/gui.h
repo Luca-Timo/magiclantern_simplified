@@ -3,8 +3,11 @@
 
 /* R5 1.5.2 */
 
-#define BGMT_WHEEL_DOWN              0x00 // thumb wheel
-#define BGMT_WHEEL_UP                0x01
+/* rear thumb wheel: 0x01 = clockwise (camera, 2.1.0: clockwise stepped the ML
+ * selection backwards with 0x00 = DOWN, as copied from 1.5.2). ML convention:
+ * clockwise = DOWN = next item / next value, as on Canon's DSLRs (850D: same codes) */
+#define BGMT_WHEEL_DOWN              0x01 // thumb wheel, clockwise
+#define BGMT_WHEEL_UP                0x00
 
 // BGMT MODE_WHEEL_LEFT              0x04
 // BGMT_MODE_WHEEL_RIGHT             0x05

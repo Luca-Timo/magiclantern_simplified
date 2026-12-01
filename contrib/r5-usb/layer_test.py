@@ -28,7 +28,7 @@
 
 Nothing is kept across a reboot: if the camera shows Err 70 or hangs, pull the
 battery and it boots normally. Run one step at a time and look at the screen.
-SYM: env SYM=... (default dist/R5_210_dx_v28/magiclantern.sym)
+SYM: env SYM=... (default dist/R5_210_dx_v39/magiclantern.sym)
 """
 import os, struct, sys, time
 HERE = os.path.dirname(__file__)
@@ -48,7 +48,7 @@ def main():
     a = sys.argv[1:]
     if not a:
         sys.exit(__doc__)
-    s = syms(os.environ.get('SYM', os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v28', 'magiclantern.sym')))
+    s = syms(os.environ.get('SYM', os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v39', 'magiclantern.sym')))
     p = PTP()
     p.open()
     for code in (0x9114, 0x9115):

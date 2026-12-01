@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Do ML's zebras / false color line up with the LV image ML computed them from?
 
-  python3 tools/zebra_check.py [SYM]     (default dist/R5_210_dx_v28/magiclantern.sym)
+  python3 tools/zebra_check.py [SYM]     (default dist/R5_210_dx_v39/magiclantern.sym)
 
 Reads, within a fraction of a second:
   * ML's LV copy (r5_lv_yuv422(), 1024x682 8-bit UYVY)
@@ -27,7 +27,7 @@ PAL = {1: (0xeb, 0xeb, 0xeb), 2: (0, 0, 0), 4: (0xa3, 0x38, 0), 5: (0x20, 0xbb, 
 
 def main():
     import numpy as np
-    s = syms(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v28', 'magiclantern.sym'))
+    s = syms(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v39', 'magiclantern.sym'))
     p = PTP()
     p.open()
     for code in (0x9114, 0x9115):
@@ -48,7 +48,8 @@ def main():
 
     bmp = call('bmp_vram_real')
     rows = b''.join(mem(bmp + y * PITCH, BW) for y in range(BH))
-    lvp = call('r5_lv_yuv422')
+    # v39+: read ML's last frame (calling r5_lv_yuv422() over USB with EDMAC on crashed the camera)
+    lvp = struct.unpack('<I', mem(s['r5_lv_buf_ptr'], 4))[0] if 'r5_lv_buf_ptr' in s else call('r5_lv_yuv422')
     lv = mem(lvp, LW * LH * 2)
     print(f"bmp_vram_real {bmp:#x}, LV copy {lvp:#x}")
 

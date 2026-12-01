@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """RAW LiveView check for the R5 2.1.0 port (helpers in platform/R5.210/r5_rawlv.c).
 
-  python3 tools/raw_lv_check.py [SYM]     (default $R5_WORK/dist/R5_210_dx_v28/magiclantern.sym)
+  python3 tools/raw_lv_check.py [SYM]     (default $R5_WORK/dist/R5_210_dx_v39/magiclantern.sym)
 
 With LiveView running (lens on, something with detail in the frame):
  1. reads Canon's Mem1Path state (0x18358) and the raw EDMAC channel 3 registers
@@ -40,7 +40,7 @@ def unpack(raw, w, bpp, lsb_first):
 
 def main():
     import numpy as np
-    s = syms(sys.argv[1] if len(sys.argv) > 1 else os.path.join(WORK, 'dist', 'R5_210_dx_v28', 'magiclantern.sym'))
+    s = syms(sys.argv[1] if len(sys.argv) > 1 else os.path.join(WORK, 'dist', 'R5_210_dx_v39', 'magiclantern.sym'))
     out = os.path.join(WORK, 'logs', 'raw_lv')
     os.makedirs(out, exist_ok=True)
     p = PTP()

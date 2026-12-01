@@ -42,6 +42,9 @@
 #define FEATURE_WAVEFORM
 #define FEATURE_VECTORSCOPE
 #define FEATURE_FALSE_COLOR
+// cropmarks (Overlay > Cropmarks): 720x480 8-bit BMPs from ML/cropmks, drawn into
+// ML's own layer like the other overlays. Thirds, ThirdsX, V916ph, V916mv added for R5.
+#define FEATURE_CROPMARKS
 // dots mode only (no display filters on DIGIC X); reads ML's LV copy (r5_lvbuf.c)
 #define FEATURE_FOCUS_PEAK
 

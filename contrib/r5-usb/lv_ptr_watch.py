@@ -21,7 +21,7 @@ SLOTS = [(0x130, 't0'), (0x140, 't1'), (0x120, 't2'), (0x150, 't3'), (0x160, 't4
 
 def main():
     secs = float(sys.argv[1]) if len(sys.argv) > 1 else 40
-    s = syms(os.environ.get('SYM', os.path.join(WORK, 'dist', 'R5_210_dx_v36', 'magiclantern.sym')))
+    s = syms(os.environ.get('SYM', os.path.join(WORK, 'dist', 'R5_210_dx_v39', 'magiclantern.sym')))
     p = PTP()
     p.open()
     for code in (0x9114, 0x9115):

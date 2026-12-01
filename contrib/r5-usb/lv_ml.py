@@ -2,7 +2,7 @@
 """Check ML's own LiveView copy (v11, platform/R5.210/r5_lvbuf.c) over USB.
 
   python3 tools/lv_ml.py [N] [SYM]     N grabs (default 3), SYM = magiclantern.sym of
-                                       the build on the card (default dist/R5_210_dx_v28)
+                                       the build on the card (default dist/R5_210_dx_v39)
 
 Calls r5_lv_yuv422() on the camera through CHDK CallFunction (the same function
 zebras / peaking / histogram get their image from), reads the 8-bit UYVY buffer
@@ -40,7 +40,7 @@ def uyvy_to_rgb(raw):
 
 def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 3
-    sym = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v28', 'magiclantern.sym')
+    sym = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v39', 'magiclantern.sym')
     s = syms(sym)
     fn = s['r5_lv_yuv422']
     out = os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'logs', 'lv_ml')
@@ -68,8 +68,12 @@ def main():
 
     print("before:", counters())
     for i in range(n):
-        rc, par, _ = p.op_data(OC_CHDK, (CHDK_CALL,), struct.pack('<I', fn))
-        buf = par[0] if par else 0
+        if 'r5_lv_buf_ptr' in s:            # v39+: no copy from Canon's PTP task (crashed with EDMAC on)
+            time.sleep(0.2)
+            rc, buf = 0x2001, struct.unpack('<I', mem(s['r5_lv_buf_ptr'], 4))[0]
+        else:
+            rc, par, _ = p.op_data(OC_CHDK, (CHDK_CALL,), struct.pack('<I', fn))
+            buf = par[0] if par else 0
         c = counters()
         print(f"grab {i}: r5_lv_yuv422() -> {buf:08x}  copies {c['r5_lv_copies']} errors {c['r5_lv_errors']} "
               f"last copy {c['r5_lv_last_us'] / 1000:.1f} ms from 3:{c['r5_lv_last_ibus']:08x}")

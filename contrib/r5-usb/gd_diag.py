@@ -2,7 +2,7 @@
 """Why doesn't ML draw in LiveView? Reads ML's global-draw state over USB.
 
   python3 tools/gd_diag.py [SYM]      SYM: magiclantern.sym of the build on the card
-                                      (default dist/R5_210_dx_v28/magiclantern.sym)
+                                      (default dist/R5_210_dx_v39/magiclantern.sym)
 
 Reads ML variables and calls ML's own check functions (CHDK CallFunction, no
 arguments, read-only). Run it with the camera in the clean INFO view (index 3).
@@ -23,7 +23,7 @@ CALLS = ['get_global_draw', 'zebra_should_run', 'bmp_is_on', 'liveview_display_i
 
 
 def main():
-    s = syms(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v28', 'magiclantern.sym'))
+    s = syms(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('R5_WORK', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')), 'dist', 'R5_210_dx_v39', 'magiclantern.sym'))
     p = PTP()
     p.open()
     for code in (0x9114, 0x9115):

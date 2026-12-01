@@ -36,6 +36,10 @@
 #define R5_LV_DUTY_MS() MAX(60, MIN(R5_LV_MIN_MS, (int)(r5_lv_last_us * 3 / 1000)))
 
 static uint32_t *lv_buf;            /* 8-bit UYVY, R5_LV_W * R5_LV_H * 2 bytes */
+/* for USB tools: the last converted frame, 0 until the first copy. Read this
+ * instead of calling r5_lv_yuv422() over USB: from Canon's PTP task an EDMAC
+ * copy waits for its completion there and crashed the camera (v38) */
+void *r5_lv_buf_ptr;
 static int lv_buf_valid;
 static int lv_last_ms;
 static struct semaphore *lv_sem;
@@ -401,6 +405,7 @@ void *r5_lv_yuv422()
         if (copy_frame())
         {
             lv_buf_valid = 1;
+            r5_lv_buf_ptr = lv_buf;
             r5_lv_copies++;
         }
         else

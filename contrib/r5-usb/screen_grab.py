@@ -4,7 +4,7 @@
   python3 tools/screen_grab.py [NAME]     -> $R5_WORK/logs/screens/<time>_<NAME>.png (+ layers)
 
 Reads what the display composites and stacks it like the hardware does:
-  1. LiveView picture: ML's 8-bit copy r5_lv_yuv422() (1024x682 -> 720x480)
+  1. LiveView picture: ML's 8-bit copy (r5_lv_buf_ptr, v39+) (1024x682 -> 720x480)
   2. Canon's GUI layers, XCM slots 0 and 1 (2048x1080 ARGB, area 152,30 720x480),
      only those enabled in the XOC layer mask at that moment
   3. ML's own layer (pNewLayer, v18+): its 720x480 area (BMP origin -BMP_W_MINUS, 30)
@@ -27,7 +27,7 @@ W, H = 720, 480
 def main():
     import numpy as np
     name = sys.argv[1] if len(sys.argv) > 1 else 'screen'
-    s = syms(os.environ.get('SYM', os.path.join(WORK, 'dist', 'R5_210_dx_v28', 'magiclantern.sym')))
+    s = syms(os.environ.get('SYM', os.path.join(WORK, 'dist', 'R5_210_dx_v39', 'magiclantern.sym')))
     out = os.path.join(WORK, 'logs', 'screens')
     os.makedirs(out, exist_ok=True)
     base = os.path.join(out, time.strftime('%H%M%S_') + name)
@@ -52,8 +52,13 @@ def main():
 
     # 1. LiveView
     comp = np.zeros((H, W, 3), np.float32)
-    rc, par, _ = p.op_data(OC_CHDK, (CHDK_CALL,), struct.pack('<I', s['r5_lv_yuv422']))
-    lv = par[0] if rc == 0x2001 and par else 0
+    if 'r5_lv_buf_ptr' in s:
+        # v39+: read ML's last frame; calling r5_lv_yuv422() over USB with the
+        # EDMAC copy on crashed the camera (EDMAC wait inside Canon's PTP task)
+        lv = w32(s['r5_lv_buf_ptr'])
+    else:
+        rc, par, _ = p.op_data(OC_CHDK, (CHDK_CALL,), struct.pack('<I', s['r5_lv_yuv422']))
+        lv = par[0] if rc == 0x2001 and par else 0
     if lv:
         rgb, *_ = uyvy_to_rgb(mem(lv, 1024 * 682 * 2))
         img = np.frombuffer(rgb, np.uint8).reshape(682, 1024, 3)
