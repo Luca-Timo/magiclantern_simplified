@@ -245,3 +245,28 @@ DATA_PTR(   0x21e74, LiveViewApp_dialog)                    // 2.1.0: _StartLive
  **/
 //THUMB_FN(0xe07d6458, WINSYS_CreateDialogBox)              // Equiv. of `CreateDialogBox()`. Forces layer ID to 0 (GUI)
 //THUMB_FN(0xe07d6204, WINSYS_CreateDialogBoxEx)            // Actual logic. Takes one more argument than CreateDialogBox() (layer ID)
+
+/**
+ * EDMAC mem2mem (CONFIG_EDMAC_MEMCPY_DX, src/edmac-memcpy-dx.c), 2.1.0.
+ * Engine::MemoryToMemoryEsub1.c, module state RAM 0x3ad9c; same layout as R8,
+ * each function 0x1a below its R8 offset from Setup.
+ */
+THUMB_FN(0xe092c6bc, MemToMemE1_SetupEDMAC)                 // ({rd 58..70, wr 1..18}); asserts lines 0x87/0x8b
+THUMB_FN(0xe092c7c0, MemToMemE1_Term)                       // frees completion flag slot, unregisters rd/wr CBRs
+THUMB_FN(0xe092c7e0, MemToMemE1_RegisterCBR)                // (cbr, arg) -> state[0], state[4]
+THUMB_FN(0xe092c7ea, MemToMemE1_ResetCBR)                   // state[0] = nullsub 0xe092c7e8
+THUMB_FN(0xe092c7f6, MemToMemE1_Start)                      // start wr, start rd, kick rd
+THUMB_FN(0xe092c810, MemToMemE1_Stop)                       // stop rd, stop wr
+THUMB_FN(0xe092c8da, MemToMemE1_SetAddress)                 // ({u64 src, u64 dst}) IBus; set_address64 0xe07ec0ce
+THUMB_FN(0xe092c90a, MemToMemE1_SetSize)                    // ({edmac_info *src, *dst, mode})
+//THUMB_FN(0xe092c93a, MemToMemE1_SetParam)                 // geometry; unused
+
+/** Engine::PwrMng.c - sub-chip list; on R5 10 ends it, >= 12 asserts */
+THUMB_FN(0xe088cec6, PwrMng_WakeSubChips)                   // "Engine::PwrMng.c" line 0x51
+THUMB_FN(0xe088cef4, PwrMng_SuspendSubChips)                // line 0x5a
+
+/** ERMGR (Canon uses ("MemToMemEsub1", {0x100e6, 0x100f3}, 2) for rd 58 / wr 1) */
+THUMB_FN(0xe07e8dbe, ErscCreateLockEntry)                   // (name, u32 *ids, n)
+THUMB_FN(0xe07e8faa, ErscLockResources)                     // (entry, timeout ms); bit 0 = error
+THUMB_FN(0xe07e9076, ErscUnLockResources)                   // (entry)
+

@@ -28,6 +28,10 @@
 #define CONFIG_COMPOSITOR_PLATFORM_MEMORY
 #define R5_LAYER_IN_CANON_CH2       1
 
+/** EDMAC mem2mem (src/edmac-memcpy-dx.c), used by r5_lvbuf.c to copy the LV
+ *  frame from DRAM Ch3; falls back to the CPU window copy on any error */
+#define CONFIG_EDMAC_MEMCPY_DX
+
 /* has LV (as on R6/R/RP). Without this ML's `lv` stays 0 on R5, so opening the
  * ML menu in LiveView requested Canon's MENU mode and froze the GUI (2.1.0 test). */
 #define CONFIG_LIVEVIEW

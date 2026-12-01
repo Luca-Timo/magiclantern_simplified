@@ -142,15 +142,22 @@ static inline uint32_t cpu_dram_channel(const void *cpu)
  *
  * Returns 1 = allowed, 0 = not allowed (Canon would assert), -1 = unknown.
  */
+#ifndef MEMIARB_STRIDE
+#define MEMIARB_STRIDE      253     /* bytes per DRAM channel (R8); R5: 0x16f */
+#endif
+#ifndef MEMIARB_DRAM_CHANNELS
+#define MEMIARB_DRAM_CHANNELS 3     /* R5 table has 5 */
+#endif
+
 static inline int memiarb_allowed(int pid, uint32_t dram_ch)
 {
 #ifdef MEMIARB_PID_TABLE
     const uint8_t *table = (const uint8_t *)MEMIARB_PID_TABLE;
-    if (pid < 0 || pid > 252 || dram_ch < 1 || dram_ch > 3)
+    if (pid < 0 || pid >= MEMIARB_STRIDE || dram_ch < 1 || dram_ch > MEMIARB_DRAM_CHANNELS)
         return -1;
     if (table[0] == 0xff)
         return -1;
-    return table[(dram_ch - 1) * 253 + pid] == 1;
+    return table[(dram_ch - 1) * MEMIARB_STRIDE + pid] == 1;
 #else
     (void)pid; (void)dram_ch;
     return -1;

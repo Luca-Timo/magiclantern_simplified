@@ -337,6 +337,27 @@ void edmac_memcpy_res_lock()
 #endif
 }
 
+/* like edmac_memcpy_res_lock(), but no message box: returns 0 if locked,
+ * 1 if Canon holds the resources (then nothing is held, don't unlock) */
+int edmac_memcpy_res_trylock(int timeout_ms)
+{
+#ifdef EDMAC_DX_M2M_RESIDS
+    if (!m2m_lock_entry)
+        m2m_lock_entry = ErscCreateLockEntry("ML_EdmacDx", m2m_resids, COUNT(m2m_resids));
+    if (!m2m_lock_entry || (ErscLockResources(m2m_lock_entry, timeout_ms) & 1))
+    {
+        m2m_last_error = "ERMGR lock busy";
+        return 1;
+    }
+#else
+    (void)timeout_ms;
+#endif
+    take_semaphore(m2m_mutex, 0);
+    m2m_power_get();
+    give_semaphore(m2m_mutex);
+    return 0;
+}
+
 void edmac_memcpy_res_unlock()
 {
 #ifdef EDMAC_DX_M2M_RESIDS

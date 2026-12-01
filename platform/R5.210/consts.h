@@ -165,7 +165,9 @@ extern int winsys_bmp_dirty_bit_neg;
  */
 #define MEMIF_WINDOW_REGS         0xd2144080    // MMIO, 12 fixed memory windows (boot code 0xe000bc30)
 #define MEMIF_DYNWIN_REGS         0xd21440b0    // MMIO, dynamic windows 12..15 (target, range); Canon parks them at c/d/e/f0000001
-#define XIMR_PID                  0x12          // bus master pid of Ximr (display), as R8; only used with MEMIARB_PID_TABLE (not defined on R5 yet)
+// Ximr's bus master pid on R5 is unknown (R8's 0x12 is allowed on no R5 DRAM
+// channel): -1 = no MemiArbiter check for the own layer's memory (exmem_ibus_alloc)
+#define XIMR_PID                  -1
 
 /**
  * RscMgr pool type ID (4th argument of (Continuous)AllocateMemoryResource),
@@ -174,3 +176,34 @@ extern int winsys_bmp_dirty_bit_neg;
  * as on R8. 0 = generic pool, as R8.
  */
 #define RSCMGR_TYPE_ID            0
+
+/**
+ * MemiArbiter (Peripheral::MemiArbiter.c, check 0xe08e07c4): table in RAM,
+ * 0x16f bytes per DRAM channel, 5 channels, byte[pid] == 1 = allowed
+ * (R8: 253 bytes, 3 channels). Canon checks only while MEMIARB_ENABLED != 0.
+ */
+#define MEMIARB_PID_TABLE         0x137e4
+#define MEMIARB_STRIDE            0x16f
+#define MEMIARB_DRAM_CHANNELS     5
+#define MEMIARB_ENABLED           0x72f4
+
+/**
+ * EDMAC mem2mem through Engine::MemoryToMemoryEsub1 (CONFIG_EDMAC_MEMCPY_DX,
+ * src/edmac-memcpy-dx.c), found 2026-12-01 (ROM analysis, not yet run on the
+ * camera). Same module and call sequence as the R8; differences:
+ *  - channel table 0xe1ac0d6c, 0x76 channels (R8: 0x6f)
+ *  - power list {0, 10}: on R5 10 ends the list, >= 12 asserts (R8: {1, 9, -1})
+ *  - rd 58 / wr 1 = Canon's own Esub1 pair (Diva::ShtCapMemoryToMemoryEsub1,
+ *    rd 58 -> wr 4 elsewhere); pids 0xd2 / 0xc0, both allowed on DRAM Ch1 and
+ *    Ch3; modes 0..3. wr 1 is used by Canon's still capture path, so ML takes
+ *    Canon's ERMGR entry for this pair ({0x100e6, 0x100f3}, "MemToMemEsub1")
+ *    around each copy. Fallback write channel if wr 1 conflicts: 5 (modes 0..2).
+ */
+#define EDMAC_DX_CHANNEL_TABLE    0xe1ac0d6c    // ROM, 0x14 bytes per channel: {base, base2, slot, pid, flags}
+#define EDMAC_DX_CHANNEL_COUNT    0x76
+#define EDMAC_DX_M2M_RD_CH        58            // pid 0xd2
+#define EDMAC_DX_M2M_WR_CH        1             // pid 0xc0
+#define EDMAC_DX_M2M_SUBCHIPS     { 0, 10 }     // as Canon's Esub1 users (EDMAC block 0xd242)
+#define EDMAC_DX_M2M_MODE         2
+#define EDMAC_DX_M2M_RESIDS       { 0x100e6, 0x100f3 }
+

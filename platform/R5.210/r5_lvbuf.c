@@ -17,6 +17,8 @@
 #include "dryos.h"
 #include "ibus.h"
 #include "propvalues.h"
+#include "exmem.h"
+#include "edmac-memcpy.h"
 
 #ifdef CONFIG_LV_YUV_FROM_IBUS
 
@@ -34,6 +36,20 @@ static struct semaphore *lv_sem;
 
 int r5_lv_copies, r5_lv_errors;     /* counters, for the Debug menu / USB */
 uint32_t r5_lv_last_ibus, r5_lv_last_us;
+
+#ifdef CONFIG_EDMAC_MEMCPY_DX
+/*
+ * Fast path: EDMAC copies the 10-bit frame from DRAM Ch3 into an ML buffer
+ * (heap, DRAM Ch1) in a few ms; the CPU then converts from normal RAM instead
+ * of reading device memory through the window (~110 ms per frame).
+ * Any EDMAC error -> counted; after R5_LV_DMA_MAX_ERR the window path is used
+ * for the rest of the session.
+ */
+#define R5_LV_DMA_MAX_ERR 3
+static struct ibus_buf raw_buf;
+int r5_lv_dma_copies, r5_lv_dma_errors, r5_lv_dma_off;
+uint32_t r5_lv_dma_us;
+#endif
 
 static void r5_lvbuf_init()
 {
@@ -73,6 +89,48 @@ static int copy_frame()
     uint32_t bytes = row_bytes * R5_LV_H;
     if ((IBUS_LO(ibus) & 0xFFFFF) + bytes > dynwin_size(R5_LV_WIN))
         return 0;
+
+#ifdef CONFIG_EDMAC_MEMCPY_DX
+    if (!r5_lv_dma_off)
+    {
+        if (!raw_buf.cpu && exmem_ibus_alloc(&raw_buf, bytes, 0x100, -1, IBUS_BUF_LONG_LIVED))
+        {
+            r5_lv_dma_off = 1;          /* no buffer: window path */
+        }
+        else
+        {
+            int t0 = get_us_clock();
+            int ok = 0;
+            /* Canon's still capture uses the same EDMAC pair: take Canon's
+             * resource lock; if Canon holds it, use the window path this time */
+            if (edmac_memcpy_res_trylock(20) == 0)
+            {
+                ok = edmac_copy_ibus(raw_buf.ibus, ibus, bytes) == 0;
+                edmac_memcpy_res_unlock();
+                if (!ok && ++r5_lv_dma_errors >= R5_LV_DMA_MAX_ERR)
+                {
+                    r5_lv_dma_off = 1;
+                }
+            }
+            if (ok)
+            {
+                r5_lv_dma_us = get_us_clock() - t0;
+                const uint32_t *src = raw_buf.cpu;
+                uint32_t *dst = lv_buf;
+                for (int y = 0; y < R5_LV_H; y++)
+                {
+                    convert_row((volatile uint32_t *)src, dst, row_bytes / 4);
+                    src += row_bytes / 4;
+                    dst += R5_LV_W / 2;
+                }
+                r5_lv_last_us = get_us_clock() - t0;
+                r5_lv_last_ibus = IBUS_LO(ibus);
+                r5_lv_dma_copies++;
+                return 1;
+            }
+        }
+    }
+#endif
 
     uint32_t saved = *dynwin_reg(R5_LV_WIN, 0);
     if (saved != R5_LV_WIN_PARKED)
@@ -115,7 +173,13 @@ void *r5_lv_yuv422()
         return lv_buf_valid ? lv_buf : NULL;
 
     int now = get_ms_clock();
-    if (!lv_buf_valid || now - lv_last_ms >= R5_LV_MIN_MS)
+#ifdef CONFIG_EDMAC_MEMCPY_DX
+    /* EDMAC + conversion from RAM is much cheaper: refresh more often */
+    int min_ms = (r5_lv_dma_copies && !r5_lv_dma_off) ? 40 : R5_LV_MIN_MS;
+#else
+    int min_ms = R5_LV_MIN_MS;
+#endif
+    if (!lv_buf_valid || now - lv_last_ms >= min_ms)
     {
         if (copy_frame())
         {
