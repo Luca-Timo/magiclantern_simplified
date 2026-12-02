@@ -372,6 +372,30 @@ static void run_test()
 
 }
 
+#if defined(CONFIG_R5) && defined(CONFIG_CRASH_LOG)
+/* Crash log test (Debug menu). ML assert: ml_assert_handler -> ASSERTnn.LOG.
+ * Canon assert (emulator builds only): Canon's assert(msg, file, line) at
+ * 0xe0933d04 calls the hook at DRYOS_ASSERT_HANDLER, which ML replaced, so this
+ * checks the hook -> CRASHnn.LOG. On the camera Canon's handler then stops the
+ * firmware, hence QEMU only. */
+static void crash_log_test_ml(void* priv, int delta)
+{
+    int crash_log_test = 0;
+    ASSERT(crash_log_test == 1);
+}
+
+#ifdef CONFIG_QEMU
+static void crash_log_test_canon(void* priv, int delta)
+{
+    void (*canon_assert)(char *, char *, int) = (void *) 0xe0933d05;
+    canon_assert("ML crash log test", "debug.c", __LINE__);
+}
+
+/* emulator test hook: set from gdb (1 = ML assert, 2 = Canon assert), run by debug_loop_task */
+volatile int qemu_crash_test = 0;
+#endif
+#endif
+
 #ifdef FEATURE_BOOTFLAG_MENU
 static void bootflag_disable(void* priv, int delta)
 {
@@ -630,7 +654,9 @@ static void crash_log_step()
         {
             beep();
             NotifyBox(10000, "Saving debug log...");
+            #ifndef CONFIG_R5   // R5 2.1.0: dumpf from ML tasks was linked to reboots (diag build)
             call("dumpf");
+            #endif
         }
         dmlog_saved = 1;
     }
@@ -670,6 +696,29 @@ debug_loop_task( void* unused ) // screenshot, draw_prop
         {
             dbg_draw_props(dbg_last_changed_propindex);
             continue;
+        }
+        #endif
+
+        #if defined(CONFIG_R5) && defined(CONFIG_CRASH_LOG) && defined(CONFIG_QEMU)
+        if (qemu_crash_test)
+        {
+            int t = qemu_crash_test;
+            qemu_crash_test = 0;
+            if (t == 1) crash_log_test_ml(0, 0);
+            if (t == 3)     /* exposure writes: 1/125 + ISO 400, then 2" + ISO 100, then Auto ISO */
+            {
+                DryosDebugMsg(0, 15, "[PT] before: shutter %d iso %d ap %d", lens_info.raw_shutter, lens_info.raw_iso, lens_info.raw_aperture);
+                int a = lens_set_rawshutter(112), b = lens_set_rawiso(88);
+                DryosDebugMsg(0, 15, "[PT] 1/125 ISO400: ok %d %d -> shutter %d iso %d", a, b, lens_info.raw_shutter, lens_info.raw_iso);
+                msleep(3000);
+                a = lens_set_rawshutter(48); b = lens_set_rawiso(72);
+                DryosDebugMsg(0, 15, "[PT] 2s ISO100: ok %d %d -> shutter %d iso %d", a, b, lens_info.raw_shutter, lens_info.raw_iso);
+                msleep(3000);
+                b = lens_set_rawiso(0);
+                int c = lens_set_rawaperture(48);
+                DryosDebugMsg(0, 15, "[PT] ISO auto: ok %d -> iso %d; aperture (no lens) ok %d", b, lens_info.raw_iso, c);
+            }
+            if (t == 2) task_create("crash_test", 0x1c, 0x1000, crash_log_test_canon, 0);   // like a Canon task asserting
         }
         #endif
 
@@ -1019,6 +1068,29 @@ static struct menu_entry debug_menus[] = {
         .priv =         run_test,
         .select        = run_in_separate_task,
         .help = "The camera may turn into a 1DX or it may explode."
+    },
+#endif
+#if defined(CONFIG_R5) && defined(CONFIG_CRASH_LOG)
+    {
+        .name       = "Crash log test",
+        .select     = menu_open_submenu,
+        .help       = "Writes ASSERTnn.LOG / CRASHnn.LOG to the card.",
+        .children =  (struct menu_entry[]) {
+            {
+                .name   = "ML assert",
+                .select = crash_log_test_ml,
+                .help   = "Fails an ML ASSERT -> ASSERTnn.LOG, camera keeps running.",
+            },
+            #ifdef CONFIG_QEMU
+            {
+                .name   = "Canon assert (emulator)",
+                .priv   = crash_log_test_canon,
+                .select = run_in_separate_task,
+                .help   = "Calls Canon's assert -> CRASHnn.LOG via the 0x4000 hook.",
+            },
+            #endif
+            MENU_EOL,
+        },
     },
 #endif
 #ifdef FEATURE_BOOTFLAG_MENU

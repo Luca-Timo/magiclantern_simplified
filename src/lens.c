@@ -1602,6 +1602,58 @@ static int lens_dx_to_raw(int value, int zero_stops)
      * (0xC60 = f/4 + 1/8 stop, shown as f/4.1): nearest 1/8 stop */
     return (v + 47) / 96;
 }
+
+/* Inverse of lens_dx_to_raw, for writes (prop_request_change): classic 1/8 stop code
+ * of PROP_APERTURE / PROP_SHUTTER / PROP_ISO -> Canon's 1/768 stop value.
+ * Eighths 3 / 4 / 5 are Canon's 1/3, 1/2 and 2/3 steps (0x100 / 0x180 / 0x200), the
+ * others exact eighths (0x60 each); lens_dx_to_raw maps every result back to `raw`.
+ * Returns 0 and stores the value in *dx if it's in the valid range, -1 otherwise:
+ *   aperture  f/1.0 .. f/91      (0 < dx <= 0x3C00)
+ *   shutter   30" .. 1/16000     (-0xF00 .. 0x2A00), or Bulb; per camera
+ *             FASTEST_SHUTTER_SPEED_RAW limits it further (R5: 1/8000)
+ *   ISO       Auto (0), or ISO 50 .. 204800  (0xC00 .. 0x3000)
+ * (ranges from the R8 1.4.0 measurements above and the R5 2.1.0 LiveView dump:
+ *  shutter 0x1400 = 1/100 and aperture 0x0A00 = f/3.2 as int16, ISO 0x1C00 = 2000 as int32) */
+int lens_raw_to_dx(unsigned property, int raw, int *dx)
+{
+    static const int frac[8] = { 0, 0x60, 0xC0, 0x100, 0x180, 0x200, 0x240, 0x2A0 };
+    int zero_stops;
+    int lo, hi;
+
+    switch (property)
+    {
+        case PROP_APERTURE: zero_stops = 1; lo = 1;      hi = 0x3C00; break;
+        case PROP_SHUTTER:  zero_stops = 7; lo = -0xF00; hi = 0x2A00; break;
+        case PROP_ISO:      zero_stops = 4; lo = 0xC00;  hi = 0x3000; break;
+        default: return -1;
+    }
+
+    if (property == PROP_SHUTTER && raw == SHUTTER_BULB)
+    {
+        *dx = SHUTTER_DX_BULB;
+        return 0;
+    }
+
+    if (property == PROP_ISO && raw == 0)
+    {
+        *dx = 0;                /* Auto ISO */
+        return 0;
+    }
+
+    if (raw <= 0)
+    {
+        return -1;              /* no lens / invalid */
+    }
+
+    int v = (raw / 8 - zero_stops) * 0x300 + frac[raw % 8];
+    if (v < lo || v > hi)
+    {
+        return -1;
+    }
+
+    *dx = v;
+    return 0;
+}
 #endif
 
 static int aperture_prop_to_raw(const uint32_t *buf)

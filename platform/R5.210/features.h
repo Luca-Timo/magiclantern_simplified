@@ -26,8 +26,17 @@
 #define FEATURE_SHOW_CPU_USAGE
 #define FEATURE_SHOW_GUI_EVENTS
 
-#undef CONFIG_CRASH_LOG
-#undef CONFIG_PROP_REQUEST_CHANGE
+// Crash log: Canon's assert (0xe0933d04) calls the handler at DRYOS_ASSERT_HANDLER
+// (0x4000) as (msg, file, line), the classic layout; 0x4004 is a lock word on 2.1.0,
+// not R8's second assert hook. Writes CRASHnn.LOG / ASSERTnn.LOG to the card.
+#define CONFIG_CRASH_LOG
+// Property writes: only the ones in property_whitelist.h prop_write_allow[]
+// (shutter, aperture, ISO), see there.
+#define CONFIG_PROP_REQUEST_CHANGE
+// Expo menu: ISO / shutter / aperture through those writes (lens_set_raw*)
+#define FEATURE_EXPO_ISO
+#define FEATURE_EXPO_SHUTTER
+#define FEATURE_EXPO_APERTURE
 #undef CONFIG_AUTOBACKUP_ROM
 
 // 2.1.0 port: on-camera Debug > Bootflag settings (calls Enable/DisableBootDisk eventprocs via call()).

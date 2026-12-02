@@ -22,6 +22,7 @@
 
 #ifdef CONFIG_DIGIC_678X
 #include "property_whitelist.h"
+#include "lens.h"              /* lens_raw_to_dx (DIGIC X) */
 #endif
 
 extern struct prop_handler _prop_handlers_start[];
@@ -359,6 +360,26 @@ void prop_request_change(unsigned property, const void* addr, size_t len)
     #if defined(CONFIG_DIGIC_V) && defined(CONFIG_FULLFRAME)
     if (property == PROP_VIDEO_MODE) // corrupted video headers on 5D3
         return;
+    #endif
+
+    #ifdef CONFIG_DIGIC_X
+    /* ML passes aperture / shutter / ISO as classic 1/8 stop codes (int, len 4), as it
+     * reads them (lens.c converts on read). Canon's DIGIC X properties are in 1/768 stop:
+     * aperture and shutter int16 (len 2), ISO int32 (len 4). Convert here, so every
+     * caller (lens.c, shoot.c, modules) writes Canon's format; refuse out-of-range values. */
+    int dx_value;                                   /* int = 32 bit on ARM */
+    if (property == PROP_APERTURE || property == PROP_SHUTTER || property == PROP_ISO)
+    {
+        if (len != 4 || lens_raw_to_dx(property, *(const int *) addr, &dx_value) != 0)
+        {
+            char msg[100];
+            snprintf(msg, sizeof(msg), "PROP %x: refused value %x len %x", property, *(const int *) addr, len);
+            ml_assert_handler(msg, __FILE__, __LINE__, __func__);
+            return;
+        }
+        addr = &dx_value;                               /* little endian: int16 = low half */
+        len = (property == PROP_ISO) ? 4 : 2;
+    }
     #endif
 
     int correct_len = prop_get_prop_len((int)property);

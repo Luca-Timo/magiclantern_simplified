@@ -1662,7 +1662,11 @@ iso_toggle( void * priv, int sign )
     
     if (is_movie_mode())
     {
+        #ifdef FEATURE_EXPO_OVERRIDE
         extern int bv_auto;
+        #else
+        const int bv_auto = 0;      /* bv_auto lives in movtweaks.c, with expo override */
+        #endif
         if (lens_info.raw_iso && priv != (void*)-1)
         if ((lens_info.raw_iso <= MIN_ISO               && sign < 0) ||
             (lens_info.raw_iso >= (bv_auto ? MAX_ISO_BV : MAX_ISO) && sign > 0))

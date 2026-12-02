@@ -28,7 +28,8 @@
 // deny reads / do not register property handlers for these
 const uint32_t prop_handler_deny[] =
 {
-    PROP_ISO,
+    // PROP_ISO: allowed on R5 2.1.0 (2026-12-02). ML needs it to know the ISO and to
+    // confirm ISO writes; the handler is tested in the emulator with the camera's value.
     PROP_MVR_REC_START, // probably related to MVR stubs being all wrong
     PROP_LV_AFFRAME // so far crash only confirmed on Digic 8
 };
@@ -36,6 +37,13 @@ const uint32_t prop_handler_deny[] =
 // allow writes / allow prop_request_change() for these:
 const uint32_t prop_write_allow[] =
 {
+    // R5 2.1.0, 2026-12-02: exposure settings, the values Canon's own dials change.
+    // DIGIC X format (1/768 stop; aperture/shutter int16, ISO int32) checked against the
+    // camera's LiveView RAM dump; prop_request_change converts ML's 1/8 stop codes and
+    // refuses out-of-range values (lens_raw_to_dx). Tested in the emulator only so far.
+    PROP_SHUTTER,
+    PROP_APERTURE,
+    PROP_ISO,
 };
 
 // anything not listed above will allow reads but not writes

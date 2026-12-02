@@ -302,6 +302,9 @@ void lens_set_kelvin_value_only(int k);
 void lens_set_custom_wb_gains(int gain_R, int gain_G, int gain_B);
 
 #ifdef CONFIG_DIGIC_X
+/* classic 1/8 stop code -> DIGIC X property value (1/768 stop), for prop_request_change */
+int lens_raw_to_dx(unsigned property, int raw, int *dx);
+
 /* ISO up to 204800 and shutter up to 1/16000, see lens.c */
 #define ISO_ARRAY_LEN 63
 #define SHUTTER_ARRAY_LEN 154
