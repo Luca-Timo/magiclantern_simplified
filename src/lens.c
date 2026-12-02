@@ -49,7 +49,11 @@
 // sprintf("%d,", round(12800 ./ 2.^([56:-1:0]./8)))
                                //~ 100,109,119,130,141,154,168,183,200,218,238,259,283,308,336,367,400,436,476,519,566,617,673,734,800,872,951,1037,1131,1234,1345,1467,1600,1745,1903,2075,2263,2468,2691,2934,3200,3490,3805,4150,4525,4935,5382,5869,6400,6979,7611,12800,25600};
 const uint32_t values_iso[ISO_ARRAY_LEN] =
-        {0,100,110,115,125,140,160,170,185,200,
+        {0,
+         #ifdef CONFIG_DIGIC_X
+         50,            /* L (ISO expansion) */
+         #endif
+         100,110,115,125,140,160,170,185,200,
          220,235,250,280,320,350,380,400,435,470,
          500,560,640,700,750,800,860,930,1000,1100,
          1250,1400,1500,1600,1750,1900,2000,2250,2500,2800,
@@ -62,7 +66,11 @@ const uint32_t values_iso[ISO_ARRAY_LEN] =
          #endif
         };
 const uint8_t codes_iso[ISO_ARRAY_LEN] =
-        {0, 72, 73, 74, 75, 76, 77, 78, 79, 80,
+        {0,
+         #ifdef CONFIG_DIGIC_X
+         64,
+         #endif
+         72, 73, 74, 75, 76, 77, 78, 79, 80,
          81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
          91, 92, 93, 94, 95, 96, 97, 98,  99, 100,
          101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
@@ -1862,6 +1870,50 @@ PROP_HANDLER( PROP_SHUTTER_AUTO )
     lens_display_set_dirty();
 }
 
+#ifdef CONFIG_R5
+/* R5 2.1.0: PROP_SHUTTER_AUTO / PROP_APERTURE_AUTO don't exist, and Canon broadcasts its
+ * metered exposure in no property. Canon keeps it in a static struct (found 2026-12-02 by
+ * RAM snapshots during half-presses in P, referenced by ~20 ROM functions):
+ *   0x14c586 int16 Av, 0x14c588 int16 Tv, 0x14c58e / 0x14c590 int16 Sv (DIGIC X, 1/768 stop)
+ * e.g. dark 0x10e0 / 0x1a60 (Canon showed f/7.1 1/400), bright 0x1800 / 0x2360 (f/16 1/4000),
+ * Sv 0x2400 (ISO 12800).
+ * Polled (debug_loop_task, 200 ms) and fed through the same logic as the *_AUTO handlers:
+ * shutter in P / Av, aperture in P / Tv. */
+#define R5_METERED_AV ((volatile int16_t *) 0x14c586)
+#define R5_METERED_TV ((volatile int16_t *) 0x14c588)
+
+void lens_poll_metered_expo(void)
+{
+    if (!lv || CONTROL_BV) return;
+    int auto_tv = shooting_mode == SHOOTMODE_P || shooting_mode == SHOOTMODE_AV;
+    int auto_av = shooting_mode == SHOOTMODE_P || shooting_mode == SHOOTMODE_TV;
+    int16_t av = *R5_METERED_AV, tv = *R5_METERED_TV;
+
+    /* compared with lens_info (not the last poll): a PROP_SHUTTER / PROP_APERTURE
+     * broadcast (the set value) must not stick in auto modes */
+    if (auto_tv && tv > -0x1000 && tv < 0x2c00)
+    {
+        uint32_t buf = (uint16_t) tv;
+        int raw = shutter_prop_to_raw(&buf, 1);
+        if (raw && raw != lens_info.raw_shutter)
+        {
+            lensinfo_set_shutter(raw);
+            lens_display_set_dirty();
+        }
+    }
+    if (auto_av && av > 0 && av < 0x3c00 && lens_info.lens_exists)
+    {
+        uint32_t buf = (uint16_t) av;
+        int raw = aperture_prop_to_raw(&buf);
+        if (raw && raw != lens_info.raw_aperture)
+        {
+            lensinfo_set_aperture(raw);
+            lens_display_set_dirty();
+        }
+    }
+}
+#endif
+
 PROP_HANDLER( PROP_AE )
 {
     const uint32_t value = *(uint32_t *) buf;
@@ -2129,6 +2181,21 @@ PROP_HANDLER( PROP_LENS_DYNAMIC_DATA )
 
     // This can be used to fake PROP_AF_MODE. Works only on lenses with physical AF/MF switch.
     //af_mode = (_dynamic->st2 & 0x80) ? AF_MODE_MANUAL_FOCUS : AF_MODE_ONE_SHOT; // true -> MF, false -> AF
+
+#if defined(CONFIG_R5)
+    /* R5 2.1.0: AVO / AVMAX are DIGIC X values (1/768 stop, like PROP_APERTURE);
+     * converted to ML's 1/8 stop codes they fit lens_info's uint8 fields.
+     * Dump without a lens: AVO 0x540 (f/1.8), AVMAX 0x1E00 (f/32), Canon's default.
+     * Without these, min = max = 0 and every aperture write was clamped to 0
+     * (refused by prop_request_change; camera test 2026-12-02). */
+    int av_min = _dynamic->AVO   ? lens_dx_to_raw(_dynamic->AVO, 1)   : 0;
+    int av_max = _dynamic->AVMAX ? lens_dx_to_raw(_dynamic->AVMAX, 1) : 0;
+    if (av_min > 0 && av_max >= av_min && av_max <= 0xFF)
+    {
+        lens_info.raw_aperture_min = av_min;
+        lens_info.raw_aperture_max = av_max;
+    }
+#endif
 
     /*
     // Disabled for now. Requires lens_info rewrite due to storage size change
@@ -2491,6 +2558,11 @@ static int prop_set_rawaperture(unsigned aperture)
 {
     // Canon likes only numbers in 1/3 or 1/2-stop increments
     int r = aperture % 8;
+    #if defined(CONFIG_R5)
+    /* R5: Canon accepts 1/2 stop apertures even with 1/3 stop increments set, so
+     * aperture_toggle mixed them (f/9 -> f/9.5 -> f/10). Keep Canon's 1/3 stops. */
+    if (r == 4) r = 1;
+    #endif
     if (r != 0 && r != 4 && r != 3 && r != 5 
         && aperture != lens_info.raw_aperture_min && aperture != lens_info.raw_aperture_max)
     {

@@ -396,6 +396,75 @@ volatile int qemu_crash_test = 0;
 #endif
 #endif
 
+#ifdef CONFIG_R5
+/* Property spy (R5 research): registers one extra Canon slave for a range of property
+ * ids and logs every broadcast into a ring buffer (read over USB, tools/prop_spy.py).
+ * Purpose: find the property that carries the metered shutter / aperture in P / Av / Tv
+ * (PROP_SHUTTER_AUTO / PROP_APERTURE_AUTO don't exist on the R5; broadcast-only
+ * properties are not in Canon's stored property list). Start: prop_spy_start(), from
+ * the Debug menu or USB CallFunction. The two denied properties (prop_handler_deny) are skipped. */
+struct prop_spy_entry { uint32_t ms, id, len, d[3]; };
+#define PROP_SPY_N 2048
+struct prop_spy_entry prop_spy_log[PROP_SPY_N];
+volatile uint32_t prop_spy_count = 0;           /* total events; slot = count % N */
+static unsigned prop_spy_ids[7 * 0x100];
+volatile uint32_t prop_spy_watch_id = 0x8002003a;  /* metering result: +6 = metered Tv (P mode) */
+uint8_t prop_spy_watch_buf[512];
+volatile uint32_t prop_spy_watch_len = 0, prop_spy_watch_count = 0;
+static void * prop_spy_token = NULL;
+static void prop_spy_token_handler(void * token) { prop_spy_token = token; }
+
+static void * prop_spy_handler(unsigned property, void * priv, void * buf, unsigned len)
+{
+    extern void* _prop_cleanup(void* token, int property);
+    uint32_t i = prop_spy_count;
+    struct prop_spy_entry * e = &prop_spy_log[i % PROP_SPY_N];
+    e->ms = get_ms_clock(); e->id = property; e->len = len;
+    e->d[0] = e->d[1] = e->d[2] = 0;
+    if (buf) memcpy(e->d, buf, MIN(len, 8));
+    if (buf && len > 8)                            /* d[2]: checksum of the whole value */
+    {
+        uint32_t h = 2166136261u;
+        for (unsigned k = 0; k < len; k++) h = (h ^ ((uint8_t *) buf)[k]) * 16777619u;
+        e->d[2] = h;
+    }
+    if (buf && property == prop_spy_watch_id)      /* full copy of one property (USB-settable id) */
+    {
+        memcpy(prop_spy_watch_buf, buf, MIN(len, sizeof(prop_spy_watch_buf)));
+        prop_spy_watch_len = len;
+        prop_spy_watch_count++;
+    }
+    prop_spy_count = i + 1;
+    return (void*)_prop_cleanup(prop_spy_token, property);
+}
+
+void prop_spy_start(void)
+{
+    if (prop_spy_token) return;
+    static const uint32_t groups[] = { 0x80000000, 0x80010000, 0x80020000, 0x80030000, 0x80040000, 0x80050000, 0x80070000 };
+    int n = 0;
+    for (int g = 0; g < COUNT(groups); g++)
+    {
+        for (int k = 0; k < 0x100; k++)
+        {
+            uint32_t id = groups[g] | k;
+            /* as prop_handler_deny in property_whitelist.h */
+            int denied = id == PROP_MVR_REC_START || id == PROP_LV_AFFRAME;
+            if (!denied && n < COUNT(prop_spy_ids)) prop_spy_ids[n++] = id;
+        }
+    }
+    prop_register_slave(prop_spy_ids, n, prop_spy_handler, NULL, prop_spy_token_handler);
+    DryosDebugMsg(0, 15, "[SPY] registered %d property ids", n);
+}
+
+static void prop_spy_toggle(void* priv, int delta) { prop_spy_start(); }
+
+static MENU_UPDATE_FUNC(prop_spy_display)
+{
+    MENU_SET_VALUE(prop_spy_token ? "ON, %d events" : "OFF", prop_spy_count);
+}
+#endif
+
 #ifdef FEATURE_BOOTFLAG_MENU
 static void bootflag_disable(void* priv, int delta)
 {
@@ -705,18 +774,38 @@ debug_loop_task( void* unused ) // screenshot, draw_prop
             int t = qemu_crash_test;
             qemu_crash_test = 0;
             if (t == 1) crash_log_test_ml(0, 0);
+            if (t == 4)     /* ISO stepping like the Expo menu: down to the bottom, then up to the top */
+            {
+                lens_set_rawiso(72);
+                for (int i = 0; i < 4; i++)  { iso_toggle(0, -1); DryosDebugMsg(0, 15, "[PT] iso down -> %d", lens_info.raw_iso); }
+                lens_set_rawiso(128);
+                for (int i = 0; i < 8; i++)  { iso_toggle(0, 1);  DryosDebugMsg(0, 15, "[PT] iso up -> %d", lens_info.raw_iso); }
+            }
             if (t == 3)     /* exposure writes: 1/125 + ISO 400, then 2" + ISO 100, then Auto ISO */
             {
                 DryosDebugMsg(0, 15, "[PT] before: shutter %d iso %d ap %d", lens_info.raw_shutter, lens_info.raw_iso, lens_info.raw_aperture);
                 int a = lens_set_rawshutter(112), b = lens_set_rawiso(88);
                 DryosDebugMsg(0, 15, "[PT] 1/125 ISO400: ok %d %d -> shutter %d iso %d", a, b, lens_info.raw_shutter, lens_info.raw_iso);
-                msleep(3000);
+                msleep(500);
                 a = lens_set_rawshutter(48); b = lens_set_rawiso(72);
                 DryosDebugMsg(0, 15, "[PT] 2s ISO100: ok %d %d -> shutter %d iso %d", a, b, lens_info.raw_shutter, lens_info.raw_iso);
-                msleep(3000);
+                msleep(500);
+                b = lens_set_rawiso(144);
+                DryosDebugMsg(0, 15, "[PT] ISO 51200: ok %d -> iso %d", b, lens_info.raw_iso);
                 b = lens_set_rawiso(0);
+                DryosDebugMsg(0, 15, "[PT] ISO auto: ok %d -> iso %d", b, lens_info.raw_iso);
+                DryosDebugMsg(0, 15, "[PT] aperture range %d..%d, now %d", lens_info.raw_aperture_min, lens_info.raw_aperture_max, lens_info.raw_aperture);
                 int c = lens_set_rawaperture(48);
-                DryosDebugMsg(0, 15, "[PT] ISO auto: ok %d -> iso %d; aperture (no lens) ok %d", b, lens_info.raw_iso, c);
+                DryosDebugMsg(0, 15, "[PT] f/5.6: ok %d -> aperture %d", c, lens_info.raw_aperture);
+            }
+            if (t == 5)     /* property spy: register, then change ISO so something is broadcast */
+            {
+                prop_spy_start();
+                lens_set_rawiso(88);
+                msleep(500);
+                DryosDebugMsg(0, 15, "[PT] spy: %d events", prop_spy_count);
+                for (int i = 0; i < (int) MIN(prop_spy_count, 16); i++)
+                    DryosDebugMsg(0, 15, "[PT] spy %d: %x len %d %x", i, prop_spy_log[i].id, prop_spy_log[i].len, prop_spy_log[i].d[0]);
             }
             if (t == 2) task_create("crash_test", 0x1c, 0x1000, crash_log_test_canon, 0);   // like a Canon task asserting
         }
@@ -724,6 +813,10 @@ debug_loop_task( void* unused ) // screenshot, draw_prop
 
         #ifdef CONFIG_CRASH_LOG
         crash_log_step();
+        #endif
+
+        #ifdef CONFIG_R5
+        lens_poll_metered_expo();
         #endif
 
         msleep(200);
@@ -1091,6 +1184,14 @@ static struct menu_entry debug_menus[] = {
             #endif
             MENU_EOL,
         },
+    },
+#endif
+#ifdef CONFIG_R5
+    {
+        .name   = "Property spy",
+        .select = prop_spy_toggle,
+        .update = prop_spy_display,
+        .help   = "Logs Canon's property broadcasts to RAM (research; read over USB).",
     },
 #endif
 #ifdef FEATURE_BOOTFLAG_MENU

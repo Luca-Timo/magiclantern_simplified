@@ -304,9 +304,12 @@ void lens_set_custom_wb_gains(int gain_R, int gain_G, int gain_B);
 #ifdef CONFIG_DIGIC_X
 /* classic 1/8 stop code -> DIGIC X property value (1/768 stop), for prop_request_change */
 int lens_raw_to_dx(unsigned property, int raw, int *dx);
+#ifdef CONFIG_R5
+void lens_poll_metered_expo(void);      /* metered Tv / Av in P / Av / Tv (lens.c) */
+#endif
 
-/* ISO up to 204800 and shutter up to 1/16000, see lens.c */
-#define ISO_ARRAY_LEN 63
+/* ISO 50 (L) and up to 204800, shutter up to 1/16000, see lens.c */
+#define ISO_ARRAY_LEN 64
 #define SHUTTER_ARRAY_LEN 154
 #else
 #define ISO_ARRAY_LEN 52
@@ -385,8 +388,15 @@ void shutter_toggle(void* priv, int sign);
 void aperture_toggle( void* priv, int sign);
 void kelvin_toggle( void* priv, int sign );
 
+#if defined(CONFIG_R5)
+/* R5: L 50 .. H 102400 (50 and 102400 need Canon's ISO expansion; Canon refuses them
+ * otherwise and iso_toggle moves on). Highlight tone priority starts at 200. */
+#define MIN_ISO (get_htp() ? 80 : 64)
+#define MAX_ISO 152
+#else
 #define MIN_ISO (get_htp() ? 80 : 72)
 #define MAX_ISO 128 // may be better to fine-tune this for each camera
+#endif
 
 // max iso with expo override
 #if defined(CONFIG_6D)

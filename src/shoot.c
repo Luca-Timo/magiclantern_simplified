@@ -1628,7 +1628,11 @@ int is_lowgain_iso(int iso)
 int is_round_iso(int iso)
 {
     return is_native_iso(iso) || is_lowgain_iso(iso) || iso == 0
-        || iso == 6400 || iso == 12800 || iso == 25600;
+        || iso == 6400 || iso == 12800 || iso == 25600
+        #ifdef CONFIG_DIGIC_X
+        || iso == 50 || iso == 51200 || iso == 102400 || iso == 204800
+        #endif
+        ;
 }
 
 #ifdef FEATURE_EXPO_ISO
