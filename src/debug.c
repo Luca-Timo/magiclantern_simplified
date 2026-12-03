@@ -393,6 +393,7 @@ static void crash_log_test_canon(void* priv, int delta)
 
 /* emulator test hook: set from gdb (1 = ML assert, 2 = Canon assert), run by debug_loop_task */
 volatile int qemu_crash_test = 0;
+volatile int qemu_shot_result = 0;          /* hook 6: -1 running, 0x1000 | job_state when done */
 #endif
 #endif
 
@@ -797,6 +798,12 @@ debug_loop_task( void* unused ) // screenshot, draw_prop
                 DryosDebugMsg(0, 15, "[PT] aperture range %d..%d, now %d", lens_info.raw_aperture_min, lens_info.raw_aperture_max, lens_info.raw_aperture);
                 int c = lens_set_rawaperture(48);
                 DryosDebugMsg(0, 15, "[PT] f/5.6: ok %d -> aperture %d", c, lens_info.raw_aperture);
+            }
+            if (t == 6)     /* take one picture (lens_take_picture -> R5_Release) */
+            {
+                qemu_shot_result = -1;
+                int r = lens_take_picture(64, AF_DONT_CHANGE);
+                qemu_shot_result = 0x1000 | r;
             }
             if (t == 5)     /* property spy: register, then change ISO so something is broadcast */
             {

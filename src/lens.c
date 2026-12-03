@@ -1057,6 +1057,13 @@ void lens_cleanup_af()
     restore_af_button_assignment();
 }
 
+#ifdef CONFIG_R5
+/* last 16 shutter releases (debug, read over USB: tools/release_test.py log) */
+struct r5_release_entry { uint32_t ms, ms_after, ret, job_before, job_after; };
+struct r5_release_entry r5_release_log[16];
+volatile uint32_t r5_release_count = 0;
+#endif
+
 /* please try to call take_a_pic() instead of this one */
 int
 lens_take_picture(
@@ -1070,6 +1077,7 @@ lens_take_picture(
     }
 
     ml_taking_pic = 1;
+    int ret = 0;
 
     printf("[LENS] taking picture @ %s %s %s %s\n",
         lens_format_iso(lens_info.raw_iso),
@@ -1093,6 +1101,55 @@ lens_take_picture(
     // side effects should be minimal
 #if defined(CONFIG_EOSM)
     call("Release"); //EOSM is mirrorless no need to check for MLU
+    goto end;
+#elif defined(CONFIG_R5)
+    /* mirrorless, no MLU. Canon's "Release" eventproc (FA table, 0xe0291afa) retries up to
+     * 3 times when the shot doesn't complete in 10 s (e.g. card still saving) -> extra shots
+     * ML doesn't know about (intervalometer test, v52). Call its single step instead:
+     * R5_ReleaseOnce(1) = FactorySW1 on, FactorySW2 on + off, SW1 off, wait for the job
+     * (10 s); returns 0 = ok, bit 0 set = failed. Logged for USB (r5_release_log). */
+    {
+        extern int R5_ReleaseOnce(int wait);
+        struct r5_release_entry * e = &r5_release_log[r5_release_count % 16];
+        /* v54: a release while ML's menu is open, or while Canon is still busy with the
+         * previous job, blocked for Canon's full 10 s timeout (intervalometer, v53 log:
+         * release #5 -> 0x9 after 10.5 s). Wait up to 2 s for idle; skip if the menu is
+         * open or Canon stays busy (logged as ret 0xff01 / 0xff02). */
+        for (int i = 0; i < 100 && (lens_info.job_state || gui_menu_shown()); i++)
+            msleep(20);
+        e->ms = get_ms_clock();
+        e->job_before = lens_info.job_state;
+        if (gui_menu_shown() || lens_info.job_state)
+        {
+            e->ret = gui_menu_shown() ? 0xff01 : 0xff02;
+            e->ms_after = e->ms;
+            e->job_after = lens_info.job_state;
+            r5_release_count++;
+            ret = -1;
+            goto finish;
+        }
+        /* v56: Canon's factory release (R5_ReleaseOnce) queues every shot in the factory
+         * job list (FACTORY_PostShootJob -> 0x195f4 list): after ~4 shots the queue is full,
+         * the next release times out and the images are only written at power-off
+         * (v52-v54). PROP_REMOTE_SW1 / SW2 do nothing on the R5 (v55). Use the core of
+         * Canon's PTP RemoteReleaseOn / Off (EOS Utility, opcodes 0x9128 / 0x9129):
+         * half press, let AF / metering settle, then a short full-press tap (one picture
+         * even in continuous drive; tested over USB 2026-12-03). ret bit 0..3: half on,
+         * full on, full off, half off failed; result word << 8. */
+        (void) R5_ReleaseOnce;
+        extern int R5_RemoteRelease(int on, int sw, int af, int * result);
+        int res = 0, r = 0;
+        r |= (R5_RemoteRelease(1, 1, 0, &res) & 1) << 0;
+        msleep(1000);
+        r |= (R5_RemoteRelease(1, 2, 0, &res) & 1) << 1;
+        r |= (R5_RemoteRelease(0, 2, 0, 0) & 1) << 2;
+        msleep(300);
+        r |= (R5_RemoteRelease(0, 1, 0, 0) & 1) << 3;
+        e->ret = r | ((res & 0xff) << 8);
+        e->ms_after = get_ms_clock();
+        e->job_after = lens_info.job_state;
+        r5_release_count++;
+    }
     goto end;
 #else
     int took_pic = mlu_lock_mirror_if_needed();
@@ -1156,7 +1213,7 @@ end:;
         msleep(20);
     }
 
-    int ret = 0;
+    ret = 0;
     if( !wait_to_finish )
     {
         //~ give_semaphore(lens_sem);
@@ -1878,9 +1935,10 @@ PROP_HANDLER( PROP_SHUTTER_AUTO )
  * e.g. dark 0x10e0 / 0x1a60 (Canon showed f/7.1 1/400), bright 0x1800 / 0x2360 (f/16 1/4000),
  * Sv 0x2400 (ISO 12800).
  * Polled (debug_loop_task, 200 ms) and fed through the same logic as the *_AUTO handlers:
- * shutter in P / Av, aperture in P / Tv. */
+ * shutter in P / Av, aperture in P / Tv, and the ISO Canon picked with Auto ISO. */
 #define R5_METERED_AV ((volatile int16_t *) 0x14c586)
 #define R5_METERED_TV ((volatile int16_t *) 0x14c588)
+#define R5_METERED_SV ((volatile int16_t *) 0x14c58e)   /* also at 0x14c590 */
 
 void lens_poll_metered_expo(void)
 {
@@ -1898,6 +1956,19 @@ void lens_poll_metered_expo(void)
         if (raw && raw != lens_info.raw_shutter)
         {
             lensinfo_set_shutter(raw);
+            lens_display_set_dirty();
+        }
+    }
+    /* Auto ISO: the ISO Canon picked (ML shows "A<iso>"; PROP_ISO_AUTO doesn't exist) */
+    int16_t sv = *R5_METERED_SV;
+    if (lens_info.raw_iso == 0 && sv >= 0x0900 && sv <= 0x3600)
+    {
+        uint32_t buf = (uint16_t) sv;
+        int raw = iso_prop_to_raw(&buf);
+        if (raw && raw != lens_info.raw_iso_auto)
+        {
+            lens_info.raw_iso_auto = raw;
+            lens_info.iso_auto = RAW2VALUE(iso, raw);
             lens_display_set_dirty();
         }
     }

@@ -71,6 +71,9 @@ THUMB_FN(0xe0801e98, DryosDebugMsg)                         // 2.1.0: (class,lev
 
 /** Eventprocs (call by name) **/
 THUMB_FN(0xe07eda9a, call);                                 // 2.1.0: eventproc hash lookup (default entry) + 10-arg invoke; next to register/unregister
+THUMB_FN(0xe023081a, R5_ReleaseOnce)                        // 2.1.0: Release's single step (r0 = 1: wait for the job, 10 s); lens_take_picture
+THUMB_FN(0xe0291afa, R5_Release)                            // 2.1.0: eventproc "Release" (FA table 0xe0d4a844): FactorySW1/SW2, 3 tries (factory job queue: jams after ~4 shots)
+THUMB_FN(0xe062a5ee, R5_RemoteRelease)                      // 2.1.0: core of PTP RemoteReleaseOn / Off (0x9128 / 0x9129 handlers 0xe02b7338 / 0xe02b73ba): (on, 1 half / 2 full, af, &result); lens_take_picture
 
 /** GUI timers **/
 THUMB_FN(0xe085e4bc, SetHPTimerAfterNow)                    // 2.1.0: HPTimer.c (delay_us<=0x7ffff, cbr, overrun, priv); now+delay

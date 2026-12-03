@@ -217,6 +217,10 @@ static CONFIG_INT("bulb.ramping.man.focus", bramp_manual_speed_focus_steps_per_s
 
 static int intervalometer_running = 0;
 int is_intervalometer_running() { return intervalometer_running; }
+#ifdef CONFIG_R5
+/* debug over USB (CallFunction): bit 0 enabled, bit 1 running, bit 2 ML menu shown, 8.. pictures */
+int r5_interval_state() { return interval_enabled | (intervalometer_running << 1) | (gui_menu_shown() << 2) | (intervalometer_pictures_taken << 8); }
+#endif
 int motion_detect = 0; //int motion_detect_level = 8;
 #ifdef FEATURE_AUDIO_REMOTE_SHOT
 static int audio_release_running = 0;
