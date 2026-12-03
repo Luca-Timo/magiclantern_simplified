@@ -31,6 +31,10 @@
 #include <stdarg.h>
 #include "propvalues.h"
 #include "zebra.h"
+#ifdef CONFIG_R5
+#include "lens.h"
+#include "shoot.h"
+#endif
 
 //~ int bmp_enabled = 1;
 
@@ -645,14 +649,52 @@ static void hide_canon_under_menu(void)
     /* debounce: LV is "not idle" for a moment on most button presses; only act
      * once the wanted state has been stable, and show Canon's layers again at
      * once (a Canon menu / dialog must never stay hidden) */
+#ifdef CONFIG_R5
+    /* a shot makes LV "not idle" (job state busy, half-press) for ~1-2 s: Canon's
+     * shutter / aperture flashed through ML's bars after every picture (intervalometer,
+     * v56). Keep Canon's layers hidden while a picture is being taken in plain LiveView;
+     * a Canon menu / Q / dialog (gui_state, GUI mode) still shows them at once. */
+    extern volatile int ml_taking_pic;
+    if (!want && hidden && lv && hide_canon_lv_info && !gui_menu_shown() &&
+        gui_state == GUISTATE_IDLE && CURRENT_GUI_MODE <= 3 &&
+        (ml_taking_pic || lens_info.job_state || get_halfshutter_pressed()))
+        want = 1;   /* stays hidden; re-hidden below if Canon switched a layer on */
+#endif
     int now = get_ms_clock();
+#ifdef CONFIG_R5
+    /* image review after a shot: gui_state 3 (QR), GUI mode 0x4033, lv 0 - Canon's
+     * layers show the image. Back in LV all three flip at once (USB, v57), and the
+     * 300 ms debounce below let Canon's bar flash. Hide again at once within 1 s of
+     * the review ending. */
+    static int qr_end_ms = -10000;
+    if (QR_MODE) qr_end_ms = now;
+    int after_review = now - qr_end_ms < 1000 && lv && hide_canon_lv_info &&
+        gui_state == GUISTATE_IDLE && CURRENT_GUI_MODE == 0 && !gui_menu_shown();
+    if (after_review && rgb_vram_info == pNewLayer) want = 1;
+#else
+    int after_review = 0;
+#endif
     if (want != last_want) { last_want = want; since_ms = now; }
-    if (want && !hidden && now - since_ms < 300) return;
+    if (want && !hidden && now - since_ms < 300 && !after_review) return;
 
     /* No winsys_sem here: v24 took it (waiting forever) on every switch and the
      * GUI task (buttons, PTP) locked up once on the camera; the USB test that
      * switched the layers without it was fine. XOC_SetLayerEnable only sets a
      * bit and a dirty flag, Canon's next VMIX pass picks it up. */
+#ifdef CONFIG_R5
+    /* Canon switches its layers back on by itself (e.g. half-press ending the image
+     * review while the picture is still saving): bit set in [xoc + 4] = slot enabled
+     * (0xfffffffc while hidden, USB v58). Off again at once if we want them hidden. */
+    if (want && hidden)
+    {
+        uint32_t xoc = MEM(XOC_HANDLE_00);
+        uint32_t on = xoc ? MEM(xoc + 4) & hidden : 0;
+        for (int slot = 0; slot < 2; slot++)
+            if (on & (1 << slot))
+                XOC_SetLayerEnable(0, 0, slot, 0);
+        return;
+    }
+#endif
     if (want && !hidden)
     {
         uint32_t xoc = MEM(XOC_HANDLE_00);
