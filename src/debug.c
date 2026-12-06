@@ -397,7 +397,7 @@ volatile int qemu_shot_result = 0;          /* hook 6: -1 running, 0x1000 | job_
 #endif
 #endif
 
-#ifdef CONFIG_R5
+#ifdef CONFIG_R5_PROP_SPY
 /* Property spy (R5 research): registers one extra Canon slave for a range of property
  * ids and logs every broadcast into a ring buffer (read over USB, tools/prop_spy.py).
  * Purpose: find the property that carries the metered shutter / aperture in P / Av / Tv
@@ -805,6 +805,7 @@ debug_loop_task( void* unused ) // screenshot, draw_prop
                 int r = lens_take_picture(64, AF_DONT_CHANGE);
                 qemu_shot_result = 0x1000 | r;
             }
+#ifdef CONFIG_R5_PROP_SPY
             if (t == 5)     /* property spy: register, then change ISO so something is broadcast */
             {
                 prop_spy_start();
@@ -814,6 +815,7 @@ debug_loop_task( void* unused ) // screenshot, draw_prop
                 for (int i = 0; i < (int) MIN(prop_spy_count, 16); i++)
                     DryosDebugMsg(0, 15, "[PT] spy %d: %x len %d %x", i, prop_spy_log[i].id, prop_spy_log[i].len, prop_spy_log[i].d[0]);
             }
+#endif
             if (t == 2) task_create("crash_test", 0x1c, 0x1000, crash_log_test_canon, 0);   // like a Canon task asserting
         }
         #endif
@@ -1193,7 +1195,7 @@ static struct menu_entry debug_menus[] = {
         },
     },
 #endif
-#ifdef CONFIG_R5
+#ifdef CONFIG_R5_PROP_SPY
     {
         .name   = "Property spy",
         .select = prop_spy_toggle,

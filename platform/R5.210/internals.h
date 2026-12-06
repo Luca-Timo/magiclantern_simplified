@@ -69,3 +69,7 @@
  *  is implemented in exmem.c on top of GetIBusAddressOfMemoryChunk + src/ibus.h.
  *  Also gives exmem_ibus_alloc() the IBus address of ML's compositor layer. */
 #define CONFIG_RSCMGR_IBUS
+
+/** Property spy (src/debug.c, Debug menu, tools/prop_spy.py): research tool, passive
+ * until started (48 KB ring buffer). Comment out for builds meant for other users. */
+#define CONFIG_R5_PROP_SPY
