@@ -38,8 +38,8 @@
 #define FEATURE_EXPO_SHUTTER
 #define FEATURE_EXPO_APERTURE
 
-// Taking pictures (2026-12-02): lens_take_picture uses Canon's "Release" eventproc
-// (R5_Release, stubs.S). Tested in the emulator only so far.
+// Taking pictures: lens_take_picture uses the core of Canon's PTP remote release
+// (R5_RemoteRelease, stubs.S; camera-tested from v56). No Bulb exposures yet.
 #define FEATURE_HDR_BRACKETING
 #define FEATURE_INTERVALOMETER
 #undef CONFIG_AUTOBACKUP_ROM

@@ -1103,11 +1103,11 @@ lens_take_picture(
     call("Release"); //EOSM is mirrorless no need to check for MLU
     goto end;
 #elif defined(CONFIG_R5)
-    /* mirrorless, no MLU. Canon's "Release" eventproc (FA table, 0xe0291afa) retries up to
-     * 3 times when the shot doesn't complete in 10 s (e.g. card still saving) -> extra shots
-     * ML doesn't know about (intervalometer test, v52). Call its single step instead:
-     * R5_ReleaseOnce(1) = FactorySW1 on, FactorySW2 on + off, SW1 off, wait for the job
-     * (10 s); returns 0 = ok, bit 0 set = failed. Logged for USB (r5_release_log). */
+    /* mirrorless, no MLU. The release goes through the core of Canon's PTP remote release
+     * (R5_RemoteRelease, see below; camera-tested from v56). Canon's "Release" eventproc
+     * (R5_Release) retried up to 3 times, and its single step (R5_ReleaseOnce) jammed
+     * Canon's factory job queue; both are kept as stubs only. Logged for USB
+     * (r5_release_log). Returns -1 if the release was skipped or failed (take_a_pic). */
     {
         extern int R5_ReleaseOnce(int wait);
         struct r5_release_entry * e = &r5_release_log[r5_release_count % 16];
@@ -1149,6 +1149,11 @@ lens_take_picture(
         e->ms_after = get_ms_clock();
         e->job_after = lens_info.job_state;
         r5_release_count++;
+        if (r & 3)              /* half or full press refused: no picture */
+        {
+            ret = -1;
+            goto finish;
+        }
     }
     goto end;
 #else
@@ -1942,7 +1947,9 @@ PROP_HANDLER( PROP_SHUTTER_AUTO )
 
 void lens_poll_metered_expo(void)
 {
-    if (!lv || CONTROL_BV) return;
+    /* movie mode: the struct keeps the last photo metering (USB, v65: showed ISO 12800
+     * while Canon used 25600), so don't feed it in */
+    if (!lv || CONTROL_BV || is_movie_mode()) return;
     int auto_tv = shooting_mode == SHOOTMODE_P || shooting_mode == SHOOTMODE_AV;
     int auto_av = shooting_mode == SHOOTMODE_P || shooting_mode == SHOOTMODE_TV;
     int16_t av = *R5_METERED_AV, tv = *R5_METERED_TV;
@@ -3452,7 +3459,16 @@ static LVINFO_UPDATE_FUNC(iso_update)
             item->color_fg = COLOR_ORANGE;
         }
         
-        STR_APPEND(buffer, "%d", iso);
+        if (iso_equiv_raw <= 0)
+        {
+            /* Auto ISO and no frame ISO to read (no FRAME_ISO, e.g. R5): Canon's movie
+             * ISO is unknown, so say "Auto" rather than "A0" */
+            STR_APPEND(buffer, "uto");
+        }
+        else
+        {
+            STR_APPEND(buffer, "%d", iso);
+        }
     }
     else /* photo mode */
     {

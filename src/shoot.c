@@ -4359,6 +4359,10 @@ void interval_create_script(int f0)
 
 // normal pic, silent pic, bulb pic...
 // returns zero if successful, nonzero otherwise (user canceled, module error, etc)
+/* pictures take_a_pic could not take (release skipped or failed); callers that count
+ * pictures (intervalometer) reset it before and check it after */
+static int take_a_pic_failed = 0;
+
 int take_a_pic(int should_af)
 {
     AcquireRecursiveLock(shoot_task_rlock, 0);
@@ -4388,11 +4392,22 @@ int take_a_pic(int should_af)
             /* bulb mode? take a bulb exposure with bulb timer settings */
             #ifdef CONFIG_BULB
             canceled = bulb_take_pic(bulb_duration * 1000);
+            #else
+            /* no bulb exposures on this camera (R5: SW1 / SW2 take no picture);
+             * stop instead of "taking" pictures that never happen */
+            NotifyBox(3000, "Bulb mode is not supported");
+            take_a_pic_failed++;
+            canceled = 1;
             #endif
         }
         else
         {
-            lens_take_picture(64, should_af);
+            if (lens_take_picture(64, should_af) < 0)
+            {
+                /* R5: release skipped (ML menu open, Canon busy) or refused */
+                NotifyBox(2000, "Picture not taken");
+                take_a_pic_failed++;
+            }
         }
     }
 #ifdef CONFIG_MODULES
@@ -6103,6 +6118,7 @@ shoot_task( void* unused )
             mlu_step(); // who knows who has the idea of changing drive mode with intervalometer active :)
             #endif
             int canceled = 0;
+            take_a_pic_failed = 0;
             if (dt == 0) // crazy mode - needs to be fast
             {
                 int num = interval_stop_after ? interval_stop_after : 9000;
@@ -6127,7 +6143,8 @@ shoot_task( void* unused )
             {
                 NotifyBox(5000, "Interval time too short (%ds)", overrun);
             }
-            intervalometer_pictures_taken++;
+            if (!take_a_pic_failed)     /* count only shots that were taken */
+                intervalometer_pictures_taken++;
             
             #ifdef CONFIG_MODULES
             auto_ettr_intervalometer_wait();

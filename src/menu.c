@@ -5121,6 +5121,7 @@ static int keyrep_ack = 0;
  * never (re)arm it; only real presses do. Safety: stop after 10 s held.
  * Last 32 button events logged for USB (r5_key_log: ms, param). */
 static volatile int keyrep_fakes = 0;
+static volatile int keyrep_fake_ms = 0;  /* when the last fake was sent */
 static int keyrep_start_ms = 0;
 struct r5_key_entry { uint32_t ms, param; };
 struct r5_key_entry r5_key_log[32];
@@ -5150,10 +5151,18 @@ int handle_ml_menu_keyrepeat(struct event * event)
             case BGMT_PRESS_DOWN_RIGHT:
             #endif
                 #ifdef CONFIG_R5
-                if (keyrep_fakes > 0)
                 {
-                    keyrep_fakes--;     /* our own repeat: don't (re)arm */
-                    break;
+                    /* a fake comes back within a few ms; a press long after the last one
+                     * is real (a fake was lost or swallowed: don't let the count drift).
+                     * Interrupts off: menu_task increments from another task. */
+                    int now = get_ms_clock();
+                    uint32_t old_int = cli();
+                    if (keyrep_fakes > 0 && now - keyrep_fake_ms > 500)
+                        keyrep_fakes = 0;
+                    int fake = keyrep_fakes > 0;
+                    if (fake) keyrep_fakes--;   /* our own repeat: don't (re)arm */
+                    sei(old_int);
+                    if (fake) break;
                 }
                 if (!keyrepeat) keyrep_start_ms = get_ms_clock();
                 #endif
@@ -5860,7 +5869,11 @@ menu_task( void* unused )
                         }
                         else
                         {
+                            int now = get_ms_clock();
+                            uint32_t old_int = cli();
                             keyrep_fakes++;
+                            keyrep_fake_ms = now;
+                            sei(old_int);
                             fake_simple_button(keyrepeat);
                         }
                         #endif

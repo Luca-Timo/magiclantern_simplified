@@ -441,7 +441,11 @@ static void * prop_spy_handler(unsigned property, void * priv, void * buf, unsig
 
 void prop_spy_start(void)
 {
-    if (prop_spy_token) return;
+    /* the token arrives later (prop_spy_token_handler): a second start before it
+     * came would register the ids twice and log every broadcast twice */
+    static int started = 0;
+    if (started) return;
+    started = 1;
     static const uint32_t groups[] = { 0x80000000, 0x80010000, 0x80020000, 0x80030000, 0x80040000, 0x80050000, 0x80070000 };
     int n = 0;
     for (int g = 0; g < COUNT(groups); g++)
@@ -799,7 +803,7 @@ debug_loop_task( void* unused ) // screenshot, draw_prop
                 int c = lens_set_rawaperture(48);
                 DryosDebugMsg(0, 15, "[PT] f/5.6: ok %d -> aperture %d", c, lens_info.raw_aperture);
             }
-            if (t == 6)     /* take one picture (lens_take_picture -> R5_Release) */
+            if (t == 6)     /* take one picture (lens_take_picture -> R5_RemoteRelease) */
             {
                 qemu_shot_result = -1;
                 int r = lens_take_picture(64, AF_DONT_CHANGE);
