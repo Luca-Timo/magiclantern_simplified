@@ -5114,8 +5114,27 @@ static struct menu * get_current_menu_or_submenu()
 static int keyrepeat = 0;
 static int keyrep_countdown = 4;
 static int keyrep_ack = 0;
+#ifdef CONFIG_R5
+/* Key repeat on DIGIC X (R5): our own repeats (fake_simple_button) come back through
+ * this handler; one that arrives after the real UNPRESS re-armed the repeat, which then
+ * ran until another key was pressed (why it was off on DIGIC 6/7/8/X). Fakes we sent
+ * never (re)arm it; only real presses do. Safety: stop after 10 s held.
+ * Last 32 button events logged for USB (r5_key_log: ms, param). */
+static volatile int keyrep_fakes = 0;
+static int keyrep_start_ms = 0;
+struct r5_key_entry { uint32_t ms, param; };
+struct r5_key_entry r5_key_log[32];
+volatile uint32_t r5_key_count = 0;
+#endif
 int handle_ml_menu_keyrepeat(struct event * event)
 {
+    #ifdef CONFIG_R5
+    {
+        struct r5_key_entry * k = &r5_key_log[r5_key_count % 32];
+        k->ms = get_ms_clock(); k->param = event->param;
+        r5_key_count++;
+    }
+    #endif
     //~ if (menu_shown || arrow_keys_shortcuts_active())
     {
         switch(event->param)
@@ -5130,6 +5149,14 @@ int handle_ml_menu_keyrepeat(struct event * event)
             case BGMT_PRESS_DOWN_LEFT:
             case BGMT_PRESS_DOWN_RIGHT:
             #endif
+                #ifdef CONFIG_R5
+                if (keyrep_fakes > 0)
+                {
+                    keyrep_fakes--;     /* our own repeat: don't (re)arm */
+                    break;
+                }
+                if (!keyrepeat) keyrep_start_ms = get_ms_clock();
+                #endif
                 if (keyrepeat && event->param != keyrepeat) keyrepeat = 0;
                 else keyrepeat = event->param;
                 break;
@@ -5705,6 +5732,9 @@ static void menu_open()
     customize_mode = 0;
     menu_help_active = 0;
     keyrepeat = 0;
+    #ifdef CONFIG_R5
+    keyrep_fakes = 0;
+    #endif
     menu_shown = 1;
     //~ menu_hidden_should_display_help = 0;
     if (lv)
@@ -5817,10 +5847,22 @@ menu_task( void* unused )
                     keyrep_countdown--;
                     if (keyrep_countdown <= 0) {
                         keyrep_ack = 0;
-                        #ifndef CONFIG_DIGIC_678X
+                        #if !defined(CONFIG_DIGIC_678X)
                         //SJE FIXME - find out why this doesn't work, it repeats
                         // until another key is pressed
                         fake_simple_button(keyrepeat);
+                        #elif defined(CONFIG_R5)
+                        /* see handle_ml_menu_keyrepeat */
+                        if (get_ms_clock() - keyrep_start_ms > 10000)
+                        {
+                            keyrepeat = 0;
+                            keyrep_countdown = 4;
+                        }
+                        else
+                        {
+                            keyrep_fakes++;
+                            fake_simple_button(keyrepeat);
+                        }
                         #endif
                     }
                 }
