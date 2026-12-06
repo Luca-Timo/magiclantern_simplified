@@ -763,6 +763,12 @@ void refresh_yuv_from_rgb_task(void *unused)
         #ifdef CONFIG_LV_YUV_FROM_IBUS
         { uint32_t _d = get_us_clock() - _t9; lv_prof_last[9] = _d; if (_d > lv_prof_max[9]) lv_prof_max[9] = _d; }
         #endif
+        /* a module drawing over the ML menu (game, editor: menu_redraw_blocked) may
+         * write the buffer directly (bmp_putpixel_fast / raw pointer), which can't
+         * ask for a refresh: refresh on every pass while it owns the screen */
+        extern int menu_redraw_blocked;
+        if (menu_redraw_blocked && gui_menu_shown())
+            ml_refresh_display_needed = 1;
         if (ml_refresh_display_needed && !ml_shutdown_requested && DISPLAY_IS_ON)
         {
             #ifdef CONFIG_LV_YUV_FROM_IBUS
@@ -1247,6 +1253,7 @@ void bmp_putpixel(int x, int y, uint8_t color)
     y = COERCE(y, BMP_H_MINUS, BMP_H_PLUS-1);
 
     bmp_putpixel_fast(bvram, x, y, color);
+    ml_refresh_display_needed = 1;
 }
 
 void bmp_draw_rect(int color, int x0, int y0, int w, int h)

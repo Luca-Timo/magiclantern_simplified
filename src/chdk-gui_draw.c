@@ -37,6 +37,10 @@ void draw_line(int x1, int y1, int x2, int y2, int cl)
              error -= deltax;
          }
      }
+     /* layers refreshed on request (DIGIC X own layer): rectangles, chamfers and
+      * everything else built from lines didn't ask, so their changes showed late */
+     extern uint32_t ml_refresh_display_needed;
+     ml_refresh_display_needed = 1;
 }
 
 //-------------------------------------------------------------------
