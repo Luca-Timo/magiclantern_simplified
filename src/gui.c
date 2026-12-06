@@ -113,6 +113,12 @@ extern struct gui_main_struct gui_main_struct;
 #define GUI_MSG_DONE(e)
 #endif
 
+#ifdef CONFIG_R5
+struct r5_gui_entry { uint32_t ms; int type, param, arg; };
+struct r5_gui_entry r5_gui_log[64];
+volatile uint32_t r5_gui_count = 0;
+#endif
+
 void ml_gui_main_task()
 {
     struct event * event = NULL;
@@ -145,6 +151,17 @@ void ml_gui_main_task()
         }
 
         index = event->type;
+
+        #ifdef CONFIG_R5
+        /* every button event (type 0) as it arrives from Canon, before ML's handlers (read over
+         * USB: r5_gui_log, r5_gui_count); finds button codes ML doesn't see later */
+        if (event->type == 0)   /* buttons only: types 2 / 4 arrive every ~30 ms */
+        {
+            struct r5_gui_entry * g = &r5_gui_log[r5_gui_count % 64];
+            g->ms = get_ms_clock(); g->type = event->type; g->param = event->param; g->arg = (int) event->arg;
+            r5_gui_count++;
+        }
+        #endif
 
         if (!magic_is_off())
         {
