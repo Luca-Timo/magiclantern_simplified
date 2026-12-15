@@ -17,6 +17,7 @@
 #include "dryos.h"
 #include "ibus.h"
 #include "propvalues.h"
+#include "bmp.h"
 #include "exmem.h"
 #include "edmac-memcpy.h"
 #include "menu.h"
@@ -439,6 +440,78 @@ static void lv_test_pattern(uint32_t *buf)
 }
 #endif
 
+/* Movie mode: Canon's LV frame stays 1024x682, but a wider movie picture only fills
+ * its top rows and the rest is filler. Seen over USB:
+ *   17:9 (DCI): 540 rows, filler 0xFF bytes, about 1 % with one bit cleared (v68)
+ *   16:9 (UHD): 576 rows, filler near black: Y 0..6, U/V 0x80 +- 2 (v69)
+ * ML's zebras saw white filler as overexposed and the histogram counted both.
+ * After each copy, find where the picture ends; overlays stop there (LV_IMAGE_Y_END
+ * in bmp.h). Only the known heights are tried, and one is taken only when the rows
+ * below it are filler and the row above is not, so a dark scene (lens cap) cannot
+ * be cut: when no height fits, the last result stays. Photo mode: full frame. */
+volatile int r5_lv_active_h = R5_LV_H;
+
+static int is_filler_px(uint32_t uyvy)
+{
+    int u = uyvy & 0xFF, y0 = (uyvy >> 8) & 0xFF, v = (uyvy >> 16) & 0xFF, y1 = uyvy >> 24;
+
+    /* white: all four bytes within one bit of 0xFF */
+    if (__builtin_popcount(uyvy) >= 28)
+    {
+        int ok = 1;
+        for (int k = 0; k < 32; k += 8)
+            if (__builtin_popcount((uyvy >> k) & 0xFF) < 7) ok = 0;
+        if (ok) return 1;
+    }
+
+    /* black: no light, no colour */
+    return y0 <= 12 && y1 <= 12 && ABS(u - 0x80) <= 6 && ABS(v - 0x80) <= 6;
+}
+
+static int is_filler_row(int r)
+{
+    const uint32_t *row = lv_buf + r * (R5_LV_W / 2);
+    int hits = 0;
+    for (int i = 0; i < 8; i++)
+        hits += is_filler_px(row[i * (R5_LV_W / 2 - 1) / 7]);
+    return hits >= 6;
+}
+
+static void detect_active_height(void)
+{
+    static const int heights[] = { 540, 576 };
+
+    if (!is_movie_mode())
+    {
+        r5_lv_active_h = R5_LV_H;
+        return;
+    }
+
+    if (!is_filler_row(R5_LV_H - 1))
+    {
+        r5_lv_active_h = R5_LV_H;       /* picture down to the last row */
+        return;
+    }
+
+    for (int i = 0; i < COUNT(heights); i++)
+    {
+        int h = heights[i];
+        if (!is_filler_row(h - 1) && is_filler_row(h) && is_filler_row(h + 1) &&
+            is_filler_row((h + R5_LV_H) / 2))
+        {
+            r5_lv_active_h = h;
+            return;
+        }
+    }
+    /* no clear edge (dark picture): keep the last result */
+}
+
+int r5_lv_image_y_max(void)
+{
+    if (!lv) return os.y_max;       /* playback: not Canon's LV frame */
+    return os.y0 + os.y_ex * r5_lv_active_h / R5_LV_H;
+}
+
 /* 8-bit UYVY copy of the current LV frame, or NULL if not available */
 void *r5_lv_yuv422()
 {
@@ -485,6 +558,7 @@ void *r5_lv_yuv422()
     {
         if (copy_frame())
         {
+            detect_active_height();
             lv_buf_valid = 1;
             r5_lv_buf_ptr = lv_buf;
             r5_lv_copies++;

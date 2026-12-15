@@ -576,7 +576,7 @@ hist_build()
     
     int mz = nondigic_zoom_overlay_enabled();
     int off = get_y_skip_offset_for_histogram();
-    for( y = os.y0 + off; y < os.y_max - off; y += 2 )
+    for( y = os.y0 + off; y < LV_IMAGE_Y_END(off); y += 2 )
     {
         for( x = os.x0 ; x < os.x_max ; x += 2 )
         {
@@ -813,7 +813,7 @@ static void FAST draw_zebras_raw_lv()
     int underexposed = zebra_raw_underexposure ? ev_to_raw(- (raw_info.dynamic_range - (zebra_raw_underexposure - 1) * 100) / 100.0) : 0;
 
     int off = get_y_skip_offset_for_overlays();
-    for(int i = os.y0 + off; i < os.y_max - off; i += 2 )
+    for(int i = os.y0 + off; i < LV_IMAGE_Y_END(off); i += 2 )
     {
         uint64_t * const b_row = (uint64_t*)( bvram        + BM_R(i)       );  // 2 pixels
         uint64_t * const m_row = (uint64_t*)( bvram_mirror + BM_R(i)       );  // 2 pixels
@@ -1220,7 +1220,7 @@ static void draw_zebras( int Z )
             
             alter_bitmap_palette_entry(FAST_ZEBRA_GRID_COLOR, 0, 256, 256);
             int off = get_y_skip_offset_for_overlays();
-            for(int y = os.y0 + off; y < os.y_max - off; y++)
+            for(int y = os.y0 + off; y < LV_IMAGE_Y_END(off); y++)
             {
                 #define color_zeb           zebra_color_word_row(FAST_ZEBRA_GRID_COLOR,  y)
 
@@ -1260,7 +1260,7 @@ static void draw_zebras( int Z )
         // draw zebra in 16:9 frame
         // y is in BM coords
         int off = get_y_skip_offset_for_overlays();
-        for(int y = os.y0 + off; y < os.y_max - off; y += 2 )
+        for(int y = os.y0 + off; y < LV_IMAGE_Y_END(off); y += 2 )
         {
             #define color_over           zebra_color_word_row(COLOR_RED,  y)
             #define color_under          zebra_color_word_row(COLOR_BLUE, y)
@@ -1777,7 +1777,7 @@ draw_zebra_and_focus( int Z, int F )
         
         int off = get_y_skip_offset_for_overlays();
         int yStart = os.y0 + off + 8;
-        int yEnd = os.y_max - off - 8;
+        int yEnd = LV_IMAGE_Y_END(off) - 8;
         int xStart = os.x0 + 8;
         int xEnd = os.x_max - 8;
         int n_over = 0;

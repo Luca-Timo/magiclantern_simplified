@@ -470,6 +470,16 @@ struct bmp_ov_loc_size
         int off_1610; // height of one 16:10 bar
 };
 
+/* bottom of the LV picture on screen, for overlays that analyse the image (zebras,
+ * peaking, false colour, histogram, waveform). Usually os.y_max; on the R5 a wider
+ * movie picture only fills the top of Canon's LV frame (see r5_lvbuf.c). */
+#ifdef CONFIG_R5
+int r5_lv_image_y_max(void);
+#define LV_IMAGE_Y_END(off) MIN(os.y_max - (off), r5_lv_image_y_max())
+#else
+#define LV_IMAGE_Y_END(off) (os.y_max - (off))
+#endif
+
 void clrscr();
 void bmp_draw(struct bmp_file_t * bmp, int x0, int y0, uint8_t* const mirror, int clear);
 void bmp_draw_scaled(struct bmp_file_t * bmp, int x0, int y0, int xmax, int ymax);
