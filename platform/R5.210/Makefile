@@ -1,5 +1,5 @@
 MODEL = R5
-FW_VERSION = 152
+FW_VERSION = 210
 
 TOP_DIR = ../..
 
@@ -10,7 +10,7 @@ FIRMWARE_ID = 0x80000421
 MAIN_FIRMWARE_ADDR = 0xE0100000
 
 # user_mem_start from cstart struct. Align to 0x10 up
-RESTARTSTART = 0x197a30 # 0x197a28 in ROM
+RESTARTSTART = 0x198bc0 # (0x1983c7 & ~7) + 0x800
 
 # Cortex A9, binaries loaded as Thumb
 CFLAGS_PLATFORM = -mthumb -mlong-calls
