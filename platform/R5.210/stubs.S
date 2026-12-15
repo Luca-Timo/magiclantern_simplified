@@ -2,7 +2,7 @@
  * Entry points into the firmware image.
  *
  * These are the functions that we can call from our tasks
- * in the Canon 1.5.2 firmware for the EOS R5
+ * in the Canon 2.1.0 firmware for the EOS R5
  *
  */
 /*
@@ -31,12 +31,12 @@
 
 
 /** Startup **/
-NSTUB(MAIN_FIRMWARE_ADDR, firmware_entry)                       // also known as 2nd stage loader, boot2 or DryOS loader
-THUMB_FN(0xe08132d8,  dcache_clean)                         // call from firmware_entry(); in assembly: loop with MCR p15 c7,c10,1; DSB
-THUMB_FN(0xe08133ac,  icache_invalidate)                    // call from firmware_entry(); in assembly: loop with MCR p15 c7,c5,1; c7,c1,6; c7,c1,0; ISB
+NSTUB(MAIN_FIRMWARE_ADDR, firmware_entry)                   // also known as 2nd stage loader, boot2 or DryOS loader
+THUMB_FN(0xe0800a04,  dcache_clean)                         // call from firmware_entry(); in assembly: loop with MCR p15 c7,c10,1; DSB
+THUMB_FN(0xe0800ad8,  icache_invalidate)                    // call from firmware_entry(); in assembly: loop with MCR p15 c7,c5,1; c7,c1,6; c7,c1,0; ISB
 THUMB_FN(0xE01000ec,  cstart)                               // call from firmware_entry(); calls bzero32 and create_init_task(..., init_task, ...)
-THUMB_FN(0xe08158b4,  bzero32)                              // call from cstart(); zeros out a data structure
-THUMB_FN(0xe0272a60,  create_init_task)                     // call from cstart() only on core0; low-level DryOS initialization
+THUMB_FN(0xe0802cb0,  bzero32)                              // call from cstart(); zeros out a data structure
+THUMB_FN(0xe027a9c8,  create_init_task)                     // call from cstart() only on core0; low-level DryOS initialization
 THUMB_FN(0xe010021e,  init_task)                            // 2nd param to create_init_task(); xrefs strings like USER_MEM size checking, dmSetup, termDriverInit...
 
 /** Startup - Digic X specials **/
