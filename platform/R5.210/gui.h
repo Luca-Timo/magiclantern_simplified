@@ -1,10 +1,10 @@
 #ifndef _cameraspecific_gui_h_
 #define _cameraspecific_gui_h_
 
-/* R5 1.5.2 */
+/* R5 2.1.0 */
 
-#define BGMT_WHEEL_DOWN              0x00 // thumb wheel
-#define BGMT_WHEEL_UP                0x01
+#define BGMT_WHEEL_DOWN              0x01 // thumb wheel
+#define BGMT_WHEEL_UP                0x00
 
 // BGMT MODE_WHEEL_LEFT              0x04
 // BGMT_MODE_WHEEL_RIGHT             0x05

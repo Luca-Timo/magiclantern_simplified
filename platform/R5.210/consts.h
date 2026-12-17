@@ -1,5 +1,5 @@
 /*
- *  EOS R5 1.5.2 consts
+ *  EOS R5 2.1.0 consts
  */
 
 #define CARD_LED_ADDRESS            0xD22392B8   /* assume the same as R6 */
@@ -19,30 +19,30 @@
 #define FIRMWARE_ENTRY_LEN 0x1000
 
 /* "Malloc Information" */
-#define MALLOC_STRUCT_ADDR 0xffcf0
+#define MALLOC_STRUCT_ADDR 0x100540
 //#define MALLOC_FREE_MEMORY (MEM(MALLOC_STRUCT + 8) - MEM(MALLOC_STRUCT + 0x1C)) // "Total Size" - "Allocated Size"
 
 /* high confidence */
 #define DRYOS_ASSERT_HANDLER        0x4000               //from debug_asset function, hard to miss
 
-#define CURRENT_GUI_MODE            (*(int*)0x8E24)      // see SetGUIRequestMode, Compared with param 1 before write to 0x8708
+#define CURRENT_GUI_MODE            (*(int*)0x8F28)      // see SetGUIRequestMode, Compared with param 1 before write to 0x8F30
 
 /**
 // new GUI MODE numering scheme!
  */
 #define GUIMODE_PLAY 0x2002
 #define GUIMODE_MENU 0x2003
-#define GUIMODE_ML_MENU (lv ? 0xC048 : GUIMODE_MENU)
+#define GUIMODE_ML_MENU GUIMODE_MENU     // 2.1.0: LV modes 0xC048 (closes after ~8 s) and 0x2029 (closes at once) don't hold the ML menu
 //#define GUIMODE_ML_MENU (RECORDING ? 0 : lv ? 0x68 : GUIMODE_MENU)
 
 #define CANON_SHUTTER_RATING 500000 // Yes, that is official
 
-#define DISPLAY_IS_ON               (*(int *)0x10a0c)     //search for "DispOperator_PropertyMasterSetDisplayTurnOffOn (%d)"
+#define DISPLAY_IS_ON               (*(int *)0x10b88)    // search for "DispOperator_PropertyMasterSetDisplayTurnOffOn handle NULL"
 
-#define GMT_FUNCTABLE               0xe0d30150           //from gui_main_task
+#define GMT_FUNCTABLE               0xe0d49ef0           //from gui_main_task
 #define GMT_NFUNCS                  0x7                  //size of table above
 
-#define LVAE_STRUCT                 0x128b3c             // First value written in 0xe12f9d86
+#define LVAE_STRUCT                 0x1293ac             // First value written in 0xe074295e
 #define CONTROL_BV      (*(uint16_t*)(LVAE_STRUCT+0x28)) // via "lvae_setcontrolbv", maybe 0x40?
 #define CONTROL_BV_TV   (*(uint16_t*)(LVAE_STRUCT+0x42)) // via "lvae_setcontrolaeparam"
 #define CONTROL_BV_AV   (*(uint16_t*)(LVAE_STRUCT+0x44)) // via "lvae_setcontrolaeparam"
@@ -62,10 +62,10 @@
  *    0x6 - OlcApp? The screen like outside LV on DSLR
  *    0x7 - Nothing? Executes "LvInfoToggle_Update TURNOFF"
  */
-#define LV_OVERLAYS_MODE MEM(0x223c8)
+#define LV_OVERLAYS_MODE MEM(0x2290c)
 
 // kitor: ISO related stuff is not in LVAE struct anymore?
-#define LVAE_ISO_STRUCT 0x128af4
+#define LVAE_ISO_STRUCT 0x129364
 #define LVAE_ISO_MIN    (*(uint8_t* )LVAE_ISO_STRUCT + 0x0E ) // via string: ISOMin:%d
 
 //#define LVAE_ISO_HIS    (*(uint8_t* )(LVAE_STRUCT+0xXX)) // no idea, not referenced in ./src?!
@@ -135,7 +135,7 @@ extern int winsys_bmp_dirty_bit_neg;
 #define GUIMODE_PICQ 6
 
 // all these MVR ones are junk, don't try and record video and they probably don't get used?
-#define MVR_190_STRUCT (*(void**)0x1ed8) // look in MVR_Initialize for AllocateMemory call;
+#define MVR_190_STRUCT (*(void**)0x9f54) // look in MVR_Initialize for AllocateMemory call;
                                          // decompile it and see where ret_AllocateMemory is stored.
 #define div_maybe(a,b) ((a)/(b))
 // see mvrGetBufferUsage, which is not really safe to call => err70
@@ -153,5 +153,5 @@ extern int winsys_bmp_dirty_bit_neg;
 
 // address of XimrContext structure to redraw in FEATURE_VRAM_RGBA
 // XCM + 0x10 is first XC
-#define XCM_PTR *(unsigned int *)0x14FFB0
+#define XCM_PTR *(unsigned int *)0x1508F0
 #define XIMR_CONTEXT ((unsigned int *)(XCM_PTR + 0x10))

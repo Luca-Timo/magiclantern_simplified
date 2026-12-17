@@ -1,5 +1,5 @@
 /**
- * Camera internals for EOS R5 1.5.2
+ * Camera internals for EOS R5 2.1.0
  */
 
 /** This camera has a DIGIC X chip */
@@ -7,6 +7,10 @@
 
 /** Digic 6 and up does not have bitmap font in ROM, try to load it from card **/
 #define CONFIG_NO_BFNT
+
+/** R5 has LiveView
+ */
+#define CONFIG_LIVEVIEW
 
 /** disable SRM for now
  * in current state SRM_AllocateMemoryResourceFor1stJob makes camera crash
